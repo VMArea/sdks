@@ -63,3 +63,9 @@ Both scripts start the API, run your command and stop everything afterwards. The
 ## Releasing
 
 Push a tag `vX.Y.Z` that equals the version in `packages/typescript/package.json` and `python/pyproject.toml`. `.github/workflows/release.yml` tests, builds and publishes both packages with trusted publishing; no token is stored. Publish `@vmarea/sdk` before `@vmarea/mcp`, which depends on it.
+
+One-time setup before the first tag:
+
+- PyPI: add a pending publisher at https://pypi.org/manage/account/publishing/ for project `vmarea`, owner `VMArea`, repository `sdks`, workflow `release.yml`, environment `pypi`. The first release creates the project and turns the pending publisher into a normal one. Do it before anyone else takes the name.
+- npm: trusted publishing can only be set on a package that already exists, so `@vmarea/sdk` (and later `@vmarea/mcp`) needs its first version published by hand (`npm publish --access public` from a maintainer account with 2FA); tags then release the next versions. After that first publish run `npm trust github @vmarea/sdk --file release.yml --repo VMArea/sdks --env npm --allow-publish` (npm 11.15 or newer) or set the same fields under the package's Settings, Trusted publishing. Without `--allow-publish` the workflow's `npm publish` is refused. A configuration that has not completed a publish within 2 days expires.
+- GitHub: create the environments `npm` and `pypi` in the repository settings. npm provenance needs the repository to be public.

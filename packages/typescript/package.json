@@ -18,8 +18,8 @@
   "files": ["dist", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md"],
   "engines": { "node": ">=20" },
   "repository": { "type": "git", "url": "git+https://github.com/VMArea/sdks.git", "directory": "packages/typescript" },
-  "homepage": "https://vmarea.com/docs",
-  "bugs": { "url": "https://vmarea.com/support" },
+  "homepage": "https://docs.vmarea.com",
+  "bugs": { "url": "https://github.com/VMArea/sdks/issues" },
   "keywords": ["vmarea", "sandbox", "sdk", "api"],
   "publishConfig": { "access": "public", "provenance": true },
   "scripts": {
