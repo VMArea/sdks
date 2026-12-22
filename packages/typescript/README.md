@@ -37,7 +37,7 @@ await vmarea.sandboxes.kill(sandbox.id);
 | `create(params)` | Start a sandbox. Billed per second while it runs. |
 | `get(id)`, `list(query)`, `iter(query)` | Read one, one page, or every page. |
 | `update(id, params)`, `setTimeout(id, seconds)` | Change lifetime, metadata or egress rules. |
-| `pause(id)`, `resume(id)`, `kill(id)` | Lifecycle. `kill` deletes the files. |
+| `pause(id)`, `resume(id)`, `kill(id)` | Lifecycle. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeoutSeconds`. `kill` deletes the files. |
 | `exec(id, { cmd })` | Run a command and collect its output. |
 | `readFile`, `readText`, `writeFile`, `deleteFile`, `listFiles` | Files, as text or bytes. |
 | `ports(id)`, `previewUrl(sandbox, port)` | Open ports and their public URLs. |
@@ -45,6 +45,8 @@ await vmarea.sandboxes.kill(sandbox.id);
 | `limits()`, `usage({ from, to })` | Plan limits and cost. |
 
 `templates.list()`, `templates.get(id)` and `templates.delete(id)` cover templates.
+
+Filter a list by metadata with `list({ metadata: { team: "web" } })`; a sandbox must match every pair.
 
 A command that runs past its own `timeoutSeconds` is stopped and returns `exitCode: 124`; it does not throw.
 
@@ -57,6 +59,7 @@ const vmarea = new VMArea();
 
 const account = await vmarea.billing.account();
 console.log(account.currency, account.available.amountMinor); // minor units, as a string
+console.log((await vmarea.billing.spendCaps()).data); // [] until you set a cap
 
 for (const plan of await vmarea.vms.plans()) console.log(plan.code, plan.vcpu, plan.memoryMib);
 for await (const vm of vmarea.vms.iter()) console.log(vm.name, vm.status);
@@ -72,14 +75,21 @@ const vmarea = new VMArea();
 const [plan] = await vmarea.vms.plans();
 const [image] = await vmarea.vms.images();
 const { vm } = await vmarea.vms.create({ name: "web-1", planCode: plan.code, location: "fra", imageId: image.id, password: "a-long-unique-password-1" });
-console.log(vm.name, vm.status);
+
+let server = vm;
+while (server.status === "PROVISIONING") {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  server = await vmarea.vms.get(vm.id);
+}
+console.log(server.name, server.status);
+
 const { action } = await vmarea.vms.stop(vm.id);
 console.log("stop action", action.id);
 ```
 
 `start`, `restart`, `resize` and `delete(id, name)` follow the same shape; `delete` needs the server's name as confirmation.
 
-Money is a string in minor units (`amountMinor`) or a decimal string (`amount`). The SDK never converts it to a number.
+Money is an object with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never converts it to a number.
 
 ## Errors
 
@@ -115,19 +125,21 @@ Error codes are an open set. Match the codes you handle and fall back to the cla
 
 ## Retries and idempotency
 
-The SDK retries only when repeating the call cannot do harm.
+The SDK retries only when repeating the call cannot do harm. A call that creates or changes something carries one `Idempotency-Key`, and every attempt of that call reuses it.
 
-- `GET` calls are retried on network errors, 408, 500, 502, 503 and 504.
 - A `429 rate_limited` is retried for every call, because the request was refused before it ran. Other 429s, such as `concurrency_limit_reached`, are not.
-- A call that changes something is retried on a network error or a 5xx only when it carries an `Idempotency-Key`. `create`, `pause`, `resume`, `kill` and the VM calls get a generated key, reused on every attempt. `exec`, `writeFile` and `deleteFile` get none unless you pass `idempotencyKey`, because the command or write may already have happened.
+- A `503` is a refusal that frees the key, so it is retried for reads and for calls that carry a key.
+- A network error or timeout is retried for reads and for calls that carry a key. The API answers a repeated key with the first result.
+- `GET` calls are also retried on 408, 500, 502 and 504. A call with a key is not: the API replays a `500`, `502` or `504` for the same key for 24 hours, so repeating it cannot help. Check whether the change happened, then use a new key.
 - `409 idempotency_in_progress` is retried.
+- `create`, `update`, `pause`, `resume`, `kill` and the VM calls get a generated key. `exec`, `writeFile` and `deleteFile` get none unless you pass `idempotencyKey`, because the command or write may already have happened.
 - It waits for `Retry-After`. If the server asks for longer than `maxDelayMs` (30 s), the error is thrown at once.
 
 ```ts
 await vmarea.sandboxes.create({}, { idempotencyKey: "job-1234" }); // safe to repeat
 ```
 
-The API remembers a key for 24 hours and stores client errors with it: repeating a key after a `402` returns the same `402`. Use a new key after you fix the cause.
+The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. The same key with a different body fails with `idempotency_key_reused`. A key is 1 to 255 characters.
 
 ```ts
 const vmarea = new VMArea({ retry: { maxRetries: 4, baseDelayMs: 250, maxDelayMs: 10_000 } });
@@ -160,12 +172,4 @@ Existing code written for the E2B SDK runs on VMArea by pointing it at the compa
 
 ## Types
 
-Request and response types come from `spec/vmarea-api.yaml`. Import `Schemas`, `components`, `operations` or `paths` for anything the helpers do not cover. `pnpm sync-spec --check` fails when the pinned spec or the generated types drift from the API repository.
-
-## Development
-
-```sh
-pnpm install
-pnpm typecheck && pnpm lint && pnpm test && pnpm build
-integration/run.sh pnpm --filter @vmarea/sdk test:integration   # real API code, needs a control-plane checkout
-```
+Request and response types come from the API's OpenAPI file. Import `Schemas`, `components`, `operations` or `paths` for anything the helpers do not cover.

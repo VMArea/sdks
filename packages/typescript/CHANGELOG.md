@@ -4,6 +4,8 @@
 
 First release. Zero runtime dependencies; ESM and CommonJS; types generated from the API's OpenAPI file.
 
-- Sandboxes, templates, Cloud VMs, billing, CI and account resources, checked method by method against the OpenAPI file and the running API.
-- Typed errors, retries that never repeat an unsafe call without an idempotency key, per-attempt timeouts and `AbortSignal` cancellation.
+- Sandboxes, templates, Cloud VMs, CI, billing reads (balance, status, usage, spend caps) and the organization, checked method by method against the OpenAPI file and a running API.
+- Typed errors, per-attempt timeouts and `AbortSignal` cancellation.
+- Retries only when repeating is safe: reads, `429 rate_limited`, `503` and `409 idempotency_in_progress`, and network errors for calls that carry an `Idempotency-Key`. One key per call is reused on every attempt; `Retry-After` is honoured. A keyed write is not repeated after `500`, `502` or `504`, because the API replays those for the same key.
+- Sandbox lists filter by metadata as one `key=value&...` string; `resume` sends no body unless you pass a timeout; usage amounts are money objects.
 - Secrets are kept out of logs, errors and `JSON.stringify` output.

@@ -285,18 +285,16 @@ describe.skipIf(!available)("real API", () => {
       expect(e.code).toBe("idempotency_key_reused");
       expect(e.status).toBe(422);
     });
-    it("a stored client error is replayed for the same key even after the cause is fixed", async () => {
+    it("a refusal frees the key: the same key works once the cause is fixed", async () => {
       const org = await newOrg(env, { fundMinor: "0" });
       const poor = client(org.apiKey);
       const first = (await poor.sandboxes.create({}, { idempotencyKey: "poor-1" }).catch((x: unknown) => x)) as APIError;
       expect(first.code).toBe("insufficient_balance");
       await control(env, "/fund", { orgId: org.orgId, minor: "50000" });
-      const second = (await poor.sandboxes.create({}, { idempotencyKey: "poor-1" }).catch((x: unknown) => x)) as APIError;
-      expect(second.code).toBe("insufficient_balance");
-      expect((await poor.sandboxes.create({}, { idempotencyKey: "poor-2" })).status).toBe("running");
+      expect((await poor.sandboxes.create({}, { idempotencyKey: "poor-1" })).status).toBe("running");
     });
-    it("rejects an over-long key before sending and a 201-character key at the API", async () => {
-      const raw = await fetch(`${env.apiUrl}/sandboxes`, { method: "POST", headers: { authorization: `Bearer ${env.apiKey}`, "content-type": "application/json", "idempotency-key": "k".repeat(201) }, body: "{}" });
+    it("rejects a 256-character key at the API", async () => {
+      const raw = await fetch(`${env.apiUrl}/sandboxes`, { method: "POST", headers: { authorization: `Bearer ${env.apiKey}`, "content-type": "application/json", "idempotency-key": "k".repeat(256) }, body: "{}" });
       expect(raw.status).toBe(400);
     });
   });
@@ -331,14 +329,7 @@ describe.skipIf(!available)("real API", () => {
     }, 30_000);
   });
 
-  it("every response matched the OpenAPI spec, except the API bugs listed here", () => {
-    const known = new Set([
-      "POST /sandboxes/{sandboxId}/pause: status 200 not documented",
-      "GET /sandboxes/usage 200: /rows/0/amount must be object",
-      "GET /sandboxes/usage 200: /rows/1/amount must be object",
-    ]);
-    const unexpected = problems.filter((p) => !known.has(p));
-    expect(unexpected).toEqual([]);
-    for (const k of known) expect(problems, `${k} no longer happens: remove it from the list`).toContain(k);
+  it("every response matched the OpenAPI spec", () => {
+    expect(problems).toEqual([]);
   });
 });

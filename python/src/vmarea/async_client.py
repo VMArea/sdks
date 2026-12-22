@@ -192,6 +192,10 @@ class AsyncBilling(_AGroup):
     async def status(self, *, timeout: Optional[float] = None) -> t.BillingStatus:
         return await self._c._send(calls.billing_status(timeout))
 
+    async def spend_caps(self, *, timeout: Optional[float] = None) -> t.SpendCapList:
+        """Spend caps for usage (sandboxes, CI), as {"data": [...]}. Needs the billing:read scope."""
+        return await self._c._send(calls.billing_spend_caps(timeout))
+
     async def usage(self, *, from_: Optional[str] = None, to: Optional[str] = None, group_by: Optional[str] = None,
               product_scope: Optional[str] = None, timeout: Optional[float] = None) -> t.UsageSummary:
         return await self._c._send(calls.billing_usage(from_=from_, to=to, group_by=group_by, product_scope=product_scope,
@@ -254,7 +258,7 @@ class AsyncVMArea(_Base):
                 return parse(resp, call.response)
             error = to_error(resp)
             code = None if error.code == "unknown_error" else error.code
-            if not retryable(error.status, code, prep.safe) or attempt >= self._cfg.max_retries:
+            if not retryable(error.status, code, prep.read, prep.keyed) or attempt >= self._cfg.max_retries:
                 raise error
             wait = backoff(self._cfg, attempt, error.retry_after_seconds)
             if wait is None:

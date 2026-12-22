@@ -15,6 +15,11 @@ export class Billing extends Resource {
     return this.core.send({ method: "GET", path: "/billing/status", response: "json", options });
   }
 
+  /** Spend caps for usage (sandboxes, CI), as `{ data: [...] }`. Needs the billing:read scope. */
+  spendCaps(options?: RequestOptions): Promise<Response<"listSpendCaps">> {
+    return this.core.send({ method: "GET", path: "/billing/spend-caps", response: "json", options });
+  }
+
   usage(query: QueryOf<"getUsageSummary"> = {}, options?: RequestOptions): Promise<Schemas["UsageSummary"]> {
     return this.core.send({ method: "GET", path: "/billing/usage", query, response: "json", options });
   }

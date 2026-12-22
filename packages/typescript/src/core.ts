@@ -61,7 +61,7 @@ export interface Call {
   json?: unknown;
   body?: Uint8Array | string | Blob;
   contentType?: string;
-  /** "auto": the SDK adds a key when none is given. "manual": only a key you pass. "none": never. */
+  /** "auto": the SDK adds one key per logical call when none is given, and every attempt reuses it. "manual": only a key you pass. "none": never. */
   idempotency?: "auto" | "manual" | "none";
   response: "json" | "bytes" | "none";
   /** Default per-attempt timeout for this call, when the caller sets none. */
@@ -97,19 +97,25 @@ function buildQuery(query: Query | undefined): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
     if (v === undefined || v === null) continue;
-    if (typeof v === "object") for (const [mk, mv] of Object.entries(v)) p.append(`${k}.${mk}`, mv);
-    else p.append(k, String(v));
+    if (typeof v === "object") {
+      const pairs = Object.entries(v).map(([mk, mv]) => `${encodeURIComponent(mk)}=${encodeURIComponent(mv)}`);
+      if (pairs.length) p.append(k, pairs.join("&"));
+    } else p.append(k, String(v));
   }
   const s = p.toString();
   return s ? `?${s}` : "";
 }
 
-/** The API's own retry rules: when a status is worth another attempt, and whether the call may be repeated. */
-function retryable(status: number, code: string | undefined, safe: boolean): boolean {
+/**
+ * The API's own retry rules. 429 and an in-progress key are always worth another try. A 503 is a refusal that frees the key, so it is retried
+ * when the call is a read or carries a key. Other 5xx on a call with a key are replayed by the server for 24 h, so repeating them cannot help;
+ * on a read they are retried.
+ */
+function retryable(status: number, code: string | undefined, read: boolean, keyed: boolean): boolean {
   if (status === 429) return code === undefined || code === "rate_limited";
   if (status === 409) return code === "idempotency_in_progress";
-  if (!safe) return false;
-  return status === 408 || status === 500 || status === 502 || status === 503 || status === 504;
+  if (status === 503) return read || keyed;
+  return read && (status === 408 || status === 500 || status === 502 || status === 504);
 }
 
 export class HttpCore {
@@ -151,10 +157,11 @@ export class HttpCore {
     const opts = call.options ?? {};
     const mutating = call.method !== "GET";
     let key = opts.idempotencyKey;
-    if (key !== undefined && (key.length === 0 || key.length > 200)) throw new ConfigurationError("idempotencyKey must be 1 to 200 characters.");
+    if (key !== undefined && (key.length === 0 || key.length > 255)) throw new ConfigurationError("idempotencyKey must be 1 to 255 characters.");
     if (mutating && key === undefined && call.idempotency === "auto") key = newIdempotencyKey();
     if (!mutating || call.idempotency === "none") key = undefined;
-    const safe = !mutating || key !== undefined;
+    const read = !mutating;
+    const safe = read || key !== undefined;
 
     const headers: Record<string, string> = { Accept: call.response === "bytes" ? "application/octet-stream, application/json" : "application/json", ...this.#headers };
     if (!isBrowser) headers["User-Agent"] = `vmarea-sdk-typescript/${VERSION}`;
@@ -183,7 +190,7 @@ export class HttpCore {
       }
       if ("value" in outcome) return outcome.value as T;
       const error = outcome.error;
-      if (!retryable(error.status, error.code === "unknown_error" ? undefined : error.code, safe) || attempt >= this.#retry.maxRetries) throw error;
+      if (!retryable(error.status, error.code === "unknown_error" ? undefined : error.code, read, key !== undefined) || attempt >= this.#retry.maxRetries) throw error;
       const wait = this.backoff(attempt, error.retryAfterSeconds);
       if (wait === null) throw error;
       await sleep(wait, opts.signal);

@@ -71,7 +71,7 @@ describe("idempotency keys", () => {
     await client.sandboxes.create({}, { idempotencyKey: "mine" });
     expect(rec.calls[0]!.headers.get("idempotency-key")).toBe("mine");
     await expect(client.sandboxes.create({}, { idempotencyKey: "" })).rejects.toBeInstanceOf(ConfigurationError);
-    await expect(client.sandboxes.create({}, { idempotencyKey: "x".repeat(201) })).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(client.sandboxes.create({}, { idempotencyKey: "x".repeat(256) })).rejects.toBeInstanceOf(ConfigurationError);
     expect(rec.calls).toHaveLength(1);
   });
   it("sends none for exec and file writes unless asked, never for GET", async () => {
@@ -111,6 +111,19 @@ describe("retries", () => {
     const { rec, client } = make((_r, n) => (n === 1 ? new TypeError("fetch failed") : n === 2 ? apiError(503, "maintenance", "m", { "retry-after": "0" }) : json(200, { exitCode: 0, stdout: "ok", stderr: "", truncated: false, durationMs: 1 })));
     expect((await client.sandboxes.exec("s", { cmd: "ls" }, { idempotencyKey: "k" })).stdout).toBe("ok");
     expect(rec.calls).toHaveLength(3);
+  });
+  it("does not repeat a keyed write after 500, 502 or 504: the server replays those for 24 h", async () => {
+    for (const status of [500, 502, 504]) {
+      const { rec, client } = make(() => apiError(status, "internal_error"));
+      await expect(client.sandboxes.create({})).rejects.toBeInstanceOf(ServerError);
+      expect(rec.calls).toHaveLength(1);
+    }
+  });
+  it("retries a keyed write after a network error with the same key", async () => {
+    const { rec, client } = make((_r, n) => (n === 1 ? new TypeError("reset") : json(201, SB)));
+    await client.sandboxes.create({});
+    expect(new Set(rec.calls.map((c) => c.headers.get("idempotency-key"))).size).toBe(1);
+    expect(rec.calls).toHaveLength(2);
   });
   it("retries GET on 5xx and network errors", async () => {
     const { rec, client } = make((_r, n) => (n === 1 ? new TypeError("x") : n === 2 ? apiError(502, "internal_error") : json(200, SB)));
@@ -300,12 +313,21 @@ describe("secrets in results", () => {
 });
 
 describe("requests", () => {
-  it("encodes ids, sends metadata filters as metadata.<key>, and bodies as bytes", async () => {
+  it("sends resume without a body unless a timeout is given", async () => {
+    const { rec, client } = make(() => json(200, SB));
+    await client.sandboxes.resume("s");
+    await client.sandboxes.resume("s", { timeoutSeconds: 30 });
+    expect(rec.calls[0]!.body).toBeUndefined();
+    expect(rec.calls[0]!.headers.has("content-type")).toBe(false);
+    expect(JSON.parse(rec.calls[1]!.body!)).toEqual({ timeoutSeconds: 30 });
+  });
+  it("encodes ids, sends the metadata filter as one key=value string, and bodies as bytes", async () => {
     const { rec, client } = make(() => json(200, { data: [], nextCursor: null }));
     await client.sandboxes.get("a/b c");
-    await client.sandboxes.list({ metadata: { team: "x y" }, limit: 2 });
+    await client.sandboxes.list({ metadata: { team: "x y", "e&v": "a=b" }, limit: 2 });
     expect(rec.calls[0]!.url.pathname).toBe("/v1/sandboxes/a%2Fb%20c".replace("/v1", rec.calls[0]!.url.pathname.startsWith("/v1") ? "/v1" : ""));
-    expect(rec.calls[1]!.url.searchParams.get("metadata.team")).toBe("x y");
+    expect(rec.calls[1]!.url.searchParams.get("metadata")).toBe("team=x%20y&e%26v=a%3Db");
+    expect(rec.calls[1]!.url.search).toContain("metadata=team%3Dx%2520y%26e%2526v%3Da%253Db");
     const { rec: r2, client: c2 } = make(() => new Response(null, { status: 204 }));
     await c2.sandboxes.writeFile("s", "/a b.bin", new Uint8Array([0, 255, 1]));
     expect(r2.calls[0]!.headers.get("content-type")).toBe("application/octet-stream");

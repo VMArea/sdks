@@ -21,11 +21,6 @@ from vmarea import (
 
 pytestmark = pytest.mark.integration
 
-KNOWN_API_MISMATCHES = {
-    "POST /sandboxes/{sandboxId}/pause: status 200 not documented",
-}
-KNOWN_USAGE_MISMATCH = "GET /sandboxes/usage 200: rows/"
-
 
 def test_auth_and_scopes(api: Any, make_client: Any) -> None:
     c = make_client()
@@ -174,8 +169,5 @@ async def test_async_client_and_cancellation(api: Any, make_client: Any) -> None
         assert (await c.billing.account())["available"]["currency"] == "USD"
 
 
-def test_every_response_matched_the_spec_except_known_api_bugs(spec_problems: list[str]) -> None:
-    unexpected = [p for p in spec_problems if p not in KNOWN_API_MISMATCHES and not p.startswith(KNOWN_USAGE_MISMATCH)]
-    assert unexpected == []
-    for known in (*KNOWN_API_MISMATCHES, KNOWN_USAGE_MISMATCH):
-        assert any(p.startswith(known) for p in spec_problems), f"{known!r} no longer happens: remove it from the known list"
+def test_every_response_matched_the_spec(spec_problems: list[str]) -> None:
+    assert spec_problems == []

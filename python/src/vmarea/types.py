@@ -59,6 +59,8 @@ class _BillingAccountRequired(TypedDict):
     frozen: bool
     trustTier: int
     status: Literal['ACTIVE', 'CLOSING', 'CLOSED']
+    access: Literal['OPEN', 'PAYMENT_HOLD', 'SUSPENDED', 'CLOSING', 'CLOSED']
+    suspendedReason: Optional[Literal['ABUSE', 'INVOICE_OVERDUE', 'SANCTIONS']]
 
 
 class BillingAccount(_BillingAccountRequired, total=False):
@@ -72,7 +74,7 @@ class _BillingStatusRequired(TypedDict):
 
 
 class BillingStatus(_BillingStatusRequired, total=False):
-    banner: Optional[Literal['frozen', 'depleted', 'recharge_needs_approval', 'unpaid_invoice', 'low_balance']]
+    banner: Optional[Literal['suspended', 'closing', 'frozen', 'depleted', 'recharge_needs_approval', 'unpaid_invoice', 'low_balance']]
     actionUrl: Optional[str]
 
 
@@ -323,6 +325,26 @@ class SandboxUsage(TypedDict):
 
 class SandboxWithToken(Sandbox):
     agentToken: str
+
+
+class _SpendCapRequired(TypedDict):
+    id: str
+    scope: Literal['ORG', 'PRODUCT']
+    period: Literal['DAY', 'MONTH']
+    limit: MoneyMinor
+    action: Literal['PAUSE', 'NOTIFY']
+    alertPercents: List[int]
+    currentPeriodStart: str
+    spent: MoneyMinor
+
+
+class SpendCap(_SpendCapRequired, total=False):
+    productScope: Union[ProductScope, Any]
+    reachedAt: Optional[str]
+
+
+class SpendCapList(TypedDict):
+    data: List[SpendCap]
 
 
 class _UsageSummaryRowsItemRequired(TypedDict):

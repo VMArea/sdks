@@ -17,7 +17,7 @@
   },
   "files": ["dist", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md"],
   "engines": { "node": ">=20" },
-  "repository": { "type": "git", "url": "git+https://github.com/vmarea/sdks.git", "directory": "packages/typescript" },
+  "repository": { "type": "git", "url": "git+https://github.com/VMArea/sdks.git", "directory": "packages/typescript" },
   "homepage": "https://vmarea.com/docs",
   "bugs": { "url": "https://vmarea.com/support" },
   "keywords": ["vmarea", "sandbox", "sdk", "api"],
@@ -28,8 +28,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src test",
     "test": "vitest run --exclude \"test/*integration.test.ts\"",
-    "test:integration": "vitest run test/integration.test.ts test/ratelimit.integration.test.ts",
-    "prepack": "pnpm build"
+    "test:integration": "vitest run test/integration.test.ts test/ratelimit.integration.test.ts test/stack.integration.test.ts",
+    "prepack": "tsup"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

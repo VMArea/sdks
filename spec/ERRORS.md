@@ -31,7 +31,7 @@ Rules:
 | 402 | `payment_required` | A purchase needs the customer to act (3DS, new card). `details.payment` holds the Payment. Nothing was created. | After paying |
 | 402 | `insufficient_balance` | Balance check refused a start (`canStart` reason `INSUFFICIENT_BALANCE`). | After top-up |
 | 402 | `spend_cap_reached` | A spend cap with action PAUSE is reached (`SPEND_CAP_REACHED`). `details.capId`. | After raising the cap |
-| 402 | `card_verification_required` | Sandboxes, CI or a trial need a verified card. | After adding a card |
+| 402 | `card_verification_required` | Sandboxes (create, resume), CI or a trial need a verified card or a settled payment. | After adding a card or paying |
 | 402 | `billing_setup_required` | No billing profile or ledger currency (`BILLING_SETUP_REQUIRED`). | After setup |
 | 402 | `payment_method_required` | The action needs a saved card (auto-recharge, invoice pay). | After adding a card |
 | 422 | `payment_method_not_usable` | The card cannot be charged automatically (e.g. no active mandate). | With another card |
@@ -44,9 +44,11 @@ Rules:
 | 403 | `account_suspended` | Account under abuse review or banned. | Contact support |
 | 403 | `account_frozen` | Billing freeze (dispute, fraud warning, admin) (`ACCOUNT_FROZEN`). | Contact support |
 | 403 | `account_closed` | Account is closing or closed (`ACCOUNT_CLOSED`). | No |
+| 403 | `identity_check_required` | New paid resources wait for the identity check (`GET /identity-check`). Existing ones keep running. `details.requestPath` is the dashboard page. | After the check |
 | 403 | `trust_limit_reached` | New-account limits on top-up size, burn rate or concurrency (`TRUST_LIMIT`). | Later, or ask support |
 | 403 | `plan_required` | Feature needs Builder or Scale (custom templates, 16 vCPU sandboxes). | After upgrade |
 | 403 | `beta_terms_required` | CI beta terms not accepted. | After accepting |
+| 403 | `org_not_allowed` | This deployment starts compute only for selected organizations (staging). Returned by sandbox create, resume and connect, template builds, server create, start, rebuild, resize and restore, CI connect and slot increases. | No |
 | 403 | `ci_on_hold` | CI is on hold for this organization. | Contact support |
 | 404 | `not_found` | Resource does not exist or belongs to another organization. `details.resource`. | No |
 | 404 | `sandbox_not_found` | Sandbox id unknown to this organization. | No |
@@ -88,7 +90,7 @@ Rules:
 | 429 | `rate_limited` | Request rate limit. | Yes, `Retry-After` |
 | 429 | `concurrency_limit_reached` | Too many running sandboxes or CI runners for the plan. `details.limit`. | After others stop |
 | 429 | `vcpu_limit_reached` | Total running vCPU cap for the plan. | After others stop |
-| 429 | `quota_exceeded` | Count quota: manual backup slots, snapshots, ISOs, CI slots above review limit. | After freeing |
+| 429 | `quota_exceeded` | Count quota: Cloud VMs, vCPU, memory and extra IPs (`details.limitKey`, `limit`, `used`, `requested`, `requestPath`), manual backup slots, snapshots, ISOs, CI slots above review limit. | After freeing, or request a higher limit |
 | 500 | `internal_error` | Unexpected error. Logged with full detail against `requestId`. | Yes, with backoff |
 | 503 | `capacity_unavailable` | No capacity free in the region for this size. | Yes, `Retry-After` |
 | 503 | `region_unavailable` | Region disabled or degraded. | Yes |

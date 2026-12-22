@@ -49,13 +49,15 @@ export class Sandboxes extends Resource {
     await this.core.send({ method: "DELETE", path: `/sandboxes/${enc(id)}`, idempotency: "auto", response: "none", options });
   }
 
-  /** Pauses the sandbox. The result is `paused`, or `pausing` while the snapshot is still being taken. */
+  /** Pauses the sandbox. The API answers 202 with the sandbox, `pausing` until the snapshot is taken, then `paused`. */
   pause(id: string, options?: MutatingOptions): Promise<Sandbox> {
     return this.core.send({ method: "POST", path: `/sandboxes/${enc(id)}/pause`, idempotency: "auto", response: "json", options });
   }
 
+  /** Resumes a paused sandbox. Without `timeoutSeconds` it keeps its previous lifetime; no body is sent. */
   async resume(id: string, params: { timeoutSeconds?: number } = {}, options?: MutatingOptions): Promise<SandboxWithToken> {
-    const sb = await this.core.send<SandboxWithToken>({ method: "POST", path: `/sandboxes/${enc(id)}/resume`, json: params, idempotency: "auto", response: "json", options });
+    const json = params.timeoutSeconds === undefined ? undefined : { timeoutSeconds: params.timeoutSeconds };
+    const sb = await this.core.send<SandboxWithToken>({ method: "POST", path: `/sandboxes/${enc(id)}/resume`, ...(json ? { json } : {}), idempotency: "auto", response: "json", options });
     return hideSecret(sb, "agentToken");
   }
 

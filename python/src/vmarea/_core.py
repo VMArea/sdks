@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from ipaddress import ip_address
 from typing import Any, Mapping, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -86,13 +86,17 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
-def retryable(status: int, code: Optional[str], safe: bool) -> bool:
-    """The API's own retry rules: when a status is worth another attempt, and whether the call may be repeated."""
+def retryable(status: int, code: Optional[str], read: bool, keyed: bool) -> bool:
+    """The API's own retry rules. 429 and an in-progress key are always worth another try. A 503 is a refusal that frees the key, so it is
+    retried on a read or a call with a key. Other 5xx on a call with a key are replayed by the server for 24 h, so repeating them cannot help;
+    on a read they are retried."""
     if status == 429:
         return code in (None, "rate_limited")
     if status == 409:
         return code == "idempotency_in_progress"
-    return safe and status in (408, 500, 502, 503, 504)
+    if status == 503:
+        return read or keyed
+    return read and status in (408, 500, 502, 504)
 
 
 def backoff(cfg: Config, attempt: int, retry_after: Optional[float]) -> Optional[float]:
@@ -106,13 +110,15 @@ def backoff(cfg: Config, attempt: int, retry_after: Optional[float]) -> Optional
 class Prepared:
     kwargs: dict[str, Any]
     safe: bool
+    read: bool
+    keyed: bool
     timeout: float
 
 
 def prepare(cfg: Config, call: Call) -> Prepared:
     key = call.idempotency_key
-    if key is not None and not 1 <= len(key) <= 200:
-        raise ConfigurationError("idempotency_key must be 1 to 200 characters.")
+    if key is not None and not 1 <= len(key) <= 255:
+        raise ConfigurationError("idempotency_key must be 1 to 255 characters.")
     mutating = call.method != "GET"
     if mutating and key is None and call.idempotency == "auto":
         key = new_idempotency_key()
@@ -125,8 +131,9 @@ def prepare(cfg: Config, call: Call) -> Prepared:
         headers["Content-Type"] = "application/octet-stream"
     params = {k: v for k, v in (call.params or {}).items() if v is not None}
     for k in [k for k, v in params.items() if isinstance(v, dict)]:
-        for mk, mv in params.pop(k).items():
-            params[f"{k}.{mk}"] = mv
+        pairs = "&".join(f"{quote(str(mk), safe='')}={quote(str(mv), safe='')}" for mk, mv in params.pop(k).items())
+        if pairs:
+            params[k] = pairs
     timeout = call.timeout if call.timeout is not None else cfg.timeout if cfg.timeout is not None else call.default_timeout or DEFAULT_TIMEOUT
     kwargs: dict[str, Any] = {"method": call.method, "url": cfg.base_url + call.path, "params": params, "headers": headers,
                               "timeout": httpx.Timeout(timeout)}
@@ -134,7 +141,7 @@ def prepare(cfg: Config, call: Call) -> Prepared:
         kwargs["json"] = call.json
     if call.content is not None:
         kwargs["content"] = call.content
-    return Prepared(kwargs, safe=not mutating or key is not None, timeout=timeout)
+    return Prepared(kwargs, safe=not mutating or key is not None, read=not mutating, keyed=key is not None, timeout=timeout)
 
 
 def to_error(resp: httpx.Response) -> APIError:

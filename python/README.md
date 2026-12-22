@@ -25,6 +25,8 @@ client.sandboxes.kill(sandbox["id"])
 client.close()
 ```
 
+Filter a list by metadata with `client.sandboxes.list(metadata={"team": "web"})`; a sandbox must match every pair. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeout_seconds`.
+
 Responses are plain dicts with the API's camelCase keys, typed with `TypedDict`s in `vmarea.types`. `agentToken` and session tokens are readable but hidden from `repr` and logs.
 
 ## Async
@@ -50,19 +52,26 @@ asyncio.run(main())
 ## Cloud VMs and billing
 
 ```python run
+import time
+
 from vmarea import VMArea
 
 with VMArea() as client:
     account = client.billing.account()
     print(account["currency"], account["available"]["amountMinor"])  # minor units, as a string
+    print(client.billing.spend_caps()["data"])  # [] until you set a cap
     plan = client.vms.plans()[0]
     image = client.vms.images()[0]
     created = client.vms.create(name="web-1", plan_code=plan["code"], location="fra", image_id=image["id"], password="a-long-unique-password-1")
-    print(created["vm"]["name"], created["vm"]["status"])
-    client.vms.stop(created["vm"]["id"])
+    server = created["vm"]
+    while server["status"] == "PROVISIONING":
+        time.sleep(2)
+        server = client.vms.get(server["id"])
+    print(server["name"], server["status"])
+    client.vms.stop(server["id"])
 ```
 
-Money is a string in minor units or a decimal string. The SDK never turns it into a float.
+Money is a dict with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never turns it into a float.
 
 ## Errors
 
@@ -82,11 +91,16 @@ Classes: `ValidationError` (400, 413, 422), `AuthenticationError` (401), `Paymen
 
 ## Retries, idempotency and timeouts
 
-- `GET` calls retry on network errors, 408, 500, 502, 503 and 504.
-- A `429 rate_limited` retries for every call. Other 429s, such as `concurrency_limit_reached`, do not.
-- Calls that change something retry on a network error or 5xx only with an `Idempotency-Key`. `create`, `pause`, `resume`, `kill` and the VM calls generate one. `exec`, `write_file` and `delete_file` use one only if you pass `idempotency_key=`, because the work may already have happened.
+The SDK retries only when repeating the call cannot do harm. A call that creates or changes something carries one `Idempotency-Key`, and every attempt of that call reuses it.
+
+- A `429 rate_limited` retries for every call, because the request was refused before it ran. Other 429s, such as `concurrency_limit_reached`, do not.
+- A `503` is a refusal that frees the key, so it retries for reads and for calls that carry a key.
+- A network error or timeout retries for reads and for calls that carry a key. The API answers a repeated key with the first result.
+- `GET` calls also retry on 408, 500, 502 and 504. A call with a key does not: the API replays a `500`, `502` or `504` for the same key for 24 hours, so repeating it cannot help. Check whether the change happened, then use a new key.
+- `409 idempotency_in_progress` retries.
+- `create`, `update`, `pause`, `resume`, `kill` and the VM calls generate a key. `exec`, `write_file` and `delete_file` use one only if you pass `idempotency_key=`, because the work may already have happened.
 - `Retry-After` is respected; a wait longer than `retry_max_delay` (30 s) raises at once.
-- The API remembers a key for 24 hours and stores client errors with it, so use a fresh key after fixing the cause of a `402` or `400`.
+- The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. The same key with a different body fails with `idempotency_key_reused`. A key is 1 to 255 characters.
 
 ```python
 client = VMArea(max_retries=4, retry_base_delay=0.25, timeout=30.0)
@@ -98,11 +112,3 @@ Every method takes `timeout=` (seconds). Defaults are 60 seconds, the command's 
 ## Works with the E2B SDK
 
 Code written for the E2B SDK runs against VMArea by setting `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key. This package does not need it.
-
-## Development
-
-```sh
-pip install -e ".[dev]"
-ruff check . && mypy src && pytest --ignore=tests/test_integration.py
-python scripts/gen_types.py --check && python scripts/gen_async.py --check
-```

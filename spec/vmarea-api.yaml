@@ -38,7 +38,10 @@ info:
 
     ## Idempotency
     Every POST, PUT, PATCH and DELETE accepts `Idempotency-Key`. It is required where money moves or a billed
-    resource is created. Records are kept 24 h per organization.
+    resource is created. Successful responses and unexpected failures (500, 502, 504) are kept 24 h per organization
+    and replayed for the same key and body, so a retry never repeats a write. Refusals (4xx and 503) are not kept:
+    fix the cause and send the same key again. To try again after an unexpected failure, check whether the
+    change was made, then use a new key.
 
     ## Pagination
     List endpoints that can grow take `limit` (1-100, default 20) and `cursor`, and return `{data, nextCursor}`.
@@ -108,6 +111,8 @@ tags:
     description: Public and custom templates. Builds run through the SDK or CLI.
   - name: CI
     description: GitHub Actions runners (public beta).
+  - name: Limits
+    description: Account limits, requests for more, outgoing port 25 and the identity check of organizations we ask.
   - name: Compliance
     description: Legal acceptances, consent, cancellation (withdrawal) and data-protection requests.
   - name: Enterprise
@@ -833,6 +838,100 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /billing/abuse-case:
+    get:
+      operationId: getAbuseCase
+      summary: Read the latest review of this account
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        The latest case in which we paused this account under the Acceptable Use Policy, or null.
+
+        **Auth:** dashboard session only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  case:
+                    oneOf:
+                      - $ref: '#/components/schemas/AbuseCase'
+                      - type: 'null'
+                required:
+                  - case
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/abuse-case/responses:
+    post:
+      operationId: respondToAbuseCase
+      summary: Appeal or ask for your data
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        Each kind can be sent once, before `respondBy`.
+
+        **Auth:** dashboard session only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - APPEAL
+                    - DATA
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+              required:
+                - kind
+                - message
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseCase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /billing/account:
     get:
       operationId: getBillingAccount
@@ -1236,14 +1335,27 @@ paths:
               example:
                 canClose: false
                 blockers:
+                  - code: open_dispute
+                    count: 1
+                stopping:
                   - code: cloud_vms_exist
                     count: 1
                 refundable:
                   currency: USD
-                  amountMinor: '0'
-                refundToCard:
+                  amountMinor: '3802'
+                fee:
+                  currency: USD
+                  amountMinor: '79'
+                statutoryRefund:
                   currency: USD
                   amountMinor: '0'
+                owed:
+                  currency: USD
+                  amountMinor: '0'
+                refundWithinDays: 30
+                refundToCard:
+                  currency: USD
+                  amountMinor: '3802'
                 refundManual:
                   currency: USD
                   amountMinor: '0'
@@ -1252,9 +1364,13 @@ paths:
                   amountMinor: '332'
                 balanceForfeited:
                   currency: USD
-                  amountMinor: '3881'
+                  amountMinor: '0'
                 customerType: business
                 state: NONE
+                graceDays: 7
+                requestedAt: null
+                graceEndsAt: null
+                canCancel: false
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1273,7 +1389,7 @@ paths:
       x-roles:
         - owner
       description: |-
-        Needs a recent step-up (403 `step_up_required`). Credit grants are forfeited. Business customers forfeit the remaining purchased balance; consumers get it refunded to the original payment method where possible, otherwise by manual transfer. Errors: 409 `closure_blocked` with `details.blockers`.
+        Locks the account and stops every service at once. The owner can cancel for 7 days with `POST /billing/closure/cancel`; then the services and their backups are deleted and the balance is settled. Needs a recent step-up (403 `step_up_required`). Free credit and SLA credit are lost. Unspent purchased balance is refunded within 30 days to the original payment method where possible, otherwise by manual transfer. A business pays the processing cost of the refund (`fee`); a consumer pays nothing. Errors: 409 `closure_blocked` with `details.blockers`.
 
         **Auth:** dashboard session only.
 
@@ -1288,11 +1404,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/ClosurePreview'
               example:
-                canClose: true
+                canClose: false
                 blockers: []
+                stopping:
+                  - code: running_sandboxes
+                    count: 2
                 refundable:
                   currency: USD
                   amountMinor: '3881'
+                fee:
+                  currency: USD
+                  amountMinor: '0'
+                statutoryRefund:
+                  currency: USD
+                  amountMinor: '0'
+                owed:
+                  currency: USD
+                  amountMinor: '0'
+                refundWithinDays: 30
                 refundToCard:
                   currency: USD
                   amountMinor: '2500'
@@ -1307,12 +1436,57 @@ paths:
                   amountMinor: '0'
                 customerType: consumer
                 state: CLOSING
+                graceDays: 7
+                requestedAt: '2026-12-21T09:30:00Z'
+                graceEndsAt: '2026-12-28T09:30:00Z'
+                canCancel: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/closure/cancel:
+    post:
+      operationId: cancelClosure
+      summary: Cancel the closure
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+      description: |-
+        Unlocks the account and starts the Cloud VMs that were running. Errors: 409 `invalid_state` with `details.reason: grace_ended` once the 7 days are over.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosurePreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -1410,6 +1584,37 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/customer-types:
+    get:
+      operationId: getCustomerTypes
+      summary: What a business and a consumer account mean
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        Shown beside the choice in the billing details form. Codes are stable; amounts are in the account currency.
+
+        **Auth:** dashboard session only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTypes'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -1925,22 +2130,28 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PaymentMethod'
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentMethod'
+                required:
+                  - data
               example:
-                - id: clx9p3k2m0030pmt8h4f6t7a
-                  type: card
-                  brand: visa
-                  last4: '4242'
-                  expMonth: 8
-                  expYear: 2029
-                  country: BR
-                  funding: credit
-                  isDefault: true
-                  automaticCharges: active
-                  status: ACTIVE
-                  createdAt: '2026-12-21T09:18:00Z'
+                data:
+                  - id: clx9p3k2m0030pmt8h4f6t7a
+                    type: card
+                    brand: visa
+                    last4: '4242'
+                    expMonth: 8
+                    expYear: 2029
+                    country: BR
+                    funding: credit
+                    isDefault: true
+                    automaticCharges: active
+                    status: ACTIVE
+                    createdAt: '2026-12-21T09:18:00Z'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2612,6 +2823,7 @@ paths:
                 postalCode: 01304-001
                 region: SP
                 vatId: null
+                companyNumber: 12.345.678/0001-90
                 vatIdStatus: null
                 preferredLocale: pt-BR
         '401':
@@ -2659,6 +2871,7 @@ paths:
               postalCode: 01304-001
               region: SP
               vatId: null
+              companyNumber: 12.345.678/0001-90
               preferredLocale: pt-BR
       responses:
         '200':
@@ -2677,6 +2890,7 @@ paths:
                 postalCode: 01304-001
                 region: SP
                 vatId: null
+                companyNumber: 12.345.678/0001-90
                 vatIdStatus: null
                 preferredLocale: pt-BR
         '400':
@@ -2767,27 +2981,33 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SpendCap'
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SpendCap'
+                required:
+                  - data
               example:
-                - id: clx9p3k2m0040cap8h4f6t7a
-                  scope: PRODUCT
-                  productScope: SBX
-                  period: MONTH
-                  limit:
-                    currency: USD
-                    amountMinor: '10000'
-                  action: PAUSE
-                  alertPercents:
-                    - 50
-                    - 80
-                    - 100
-                  currentPeriodStart: '2026-12-01T00:00:00Z'
-                  spent:
-                    currency: USD
-                    amountMinor: '1187'
-                  reachedAt: null
+                data:
+                  - id: clx9p3k2m0040cap8h4f6t7a
+                    scope: PRODUCT
+                    productScope: SBX
+                    period: MONTH
+                    limit:
+                      currency: USD
+                      amountMinor: '10000'
+                    action: PAUSE
+                    alertPercents:
+                      - 50
+                      - 80
+                      - 100
+                    currentPeriodStart: '2026-12-01T00:00:00Z'
+                    spent:
+                      currency: USD
+                      amountMinor: '1187'
+                    reachedAt: null
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3064,6 +3284,8 @@ paths:
                       - string
                       - 'null'
                     enum:
+                      - suspended
+                      - closing
                       - frozen
                       - depleted
                       - recharge_needs_approval
@@ -3254,7 +3476,7 @@ paths:
         - admin
         - billing
       description: |-
-        Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. No pro-rata refunds.
+        Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund; a consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
 
         **Auth:** dashboard session only.
 
@@ -3298,6 +3520,116 @@ paths:
                 currentPeriodEnd: '2027-01-21T09:30:00Z'
                 nextRenewalAt: '2027-01-21T09:30:00Z'
                 pendingChange: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/subscriptions/{subscriptionId}/cancellation:
+    get:
+      operationId: getSubscriptionCancellation
+      summary: Preview the 14-day cancellation
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        What a consumer gets back for cancelling now: the days not used, by whole days. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`, `billing`.
+      parameters:
+        - name: subscriptionId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the subscription.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionCancellation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: cancelSubscriptionWithRefund
+      summary: Cancel within 14 days with a refund
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        Ends the service now and refunds the unused days to the original payment method within 14 days. Repeating the request returns the same cancellation. Errors: 409 `invalid_state` when the right does not apply, 409 `conflict` with `details.reason: refund_changed` when the refund is now lower than `expectedRefundMinor`.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`, `billing`.
+      parameters:
+        - name: subscriptionId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the subscription.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedRefundMinor:
+                  type: string
+                  pattern: ^\d{1,18}$
+                  example: '8304'
+                  description: The `refund` shown to the customer. The request fails when the refund would be lower.
+              required:
+                - expectedRefundMinor
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionCancellation'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3398,7 +3730,7 @@ paths:
         - admin
         - billing
       description: |-
-        Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required`, 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
+        Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required` (the consent wording has changed), 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
 
         **Auth:** dashboard session only.
 
@@ -3432,16 +3764,19 @@ paths:
                   format: uri
                 immediateSupplyConsent:
                   type: boolean
-                  const: true
-                  description: The buyer asks for the credit to be supplied at once and acknowledges that this ends the 14-day cancellation right. Must be `true`; the time of consent is stored on the payment.
+                  description: "True when a consumer ticked the box that asks for the credit at once and acknowledges losing the 14-day right to cancel this top-up. Optional: without it the top-up still works and the right applies. Ignored for business customers, who do not have the right."
+                consentWordingVersion:
+                  type: string
+                  maxLength: 40
+                  description: Version of the box wording the customer saw. Without it no consent is recorded.
               required:
                 - amountMinor
                 - method
-                - immediateSupplyConsent
             example:
               amountMinor: '2500'
               method: card
               immediateSupplyConsent: true
+              consentWordingVersion: topup-waiver-2026-12-22
               uiMode: embedded
               returnUrl: https://app.vmarea.com/billing?topup=done
       responses:
@@ -4697,6 +5032,8 @@ paths:
           $ref: '#/components/responses/PaymentRequired'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -5796,6 +6133,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -6079,6 +6418,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -6421,6 +6762,110 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /onboarding:
+    get:
+      operationId: getOnboarding
+      summary: Get onboarding state
+      tags:
+        - Organizations
+      security:
+        - session: []
+      description: |-
+        The goal the organization chose, whether the console checklist is hidden and the steps derived from real records. `welcome` is true only for a new organization with no activity that has not chosen a goal or hidden the checklist.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** any member.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Onboarding'
+              example:
+                goal: sandboxes
+                dismissed: false
+                welcome: false
+                steps:
+                  cardVerifiedAt: '2026-12-22T08:30:00Z'
+                  firstSandboxAt: '2026-12-22T08:31:10Z'
+                  firstCiJobAt: null
+                  firstVmAt: null
+                  firstApiKeyCallAt: null
+                updatedAt: '2026-12-22T08:29:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateOnboarding
+      summary: Update onboarding choices
+      tags:
+        - Organizations
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+      description: |-
+        Sets the goal, the hidden flag or both. Steps cannot be set; they come from real records.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`, `billing`, `developer`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                goal:
+                  type: string
+                  enum:
+                    - sandboxes
+                    - ci
+                    - vms
+                    - none
+                dismissed:
+                  type: boolean
+            example:
+              goal: ci
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Onboarding'
+              example:
+                goal: ci
+                dismissed: false
+                welcome: false
+                steps:
+                  cardVerifiedAt: null
+                  firstSandboxAt: null
+                  firstCiJobAt: null
+                  firstVmAt: null
+                  firstApiKeyCallAt: null
+                updatedAt: '2026-12-22T08:29:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -7719,6 +8164,8 @@ paths:
           $ref: '#/components/responses/PaymentRequired'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -7762,10 +8209,8 @@ paths:
           in: query
           required: false
           schema:
-            type: object
-            additionalProperties:
-              type: string
-          description: Metadata filter, sent as `metadata[key]=value`.
+            type: string
+          description: Metadata filter as URL-encoded `key=value` pairs joined by `&`, for example `metadata=team%3Dweb%26env%3Dprod`. A sandbox must match every pair.
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -7952,7 +8397,7 @@ paths:
         - developer
         - viewer
       description: |-
-        Amounts are visible to owner, admin and billing; other roles get quantities with amounts omitted.
+        Amounts are visible to owner, admin and billing; other roles get quantities with amounts omitted. `from` defaults to the start of the current month and `to` to now.
 
         **Auth:** session, or API key with scope `sandboxes:read`.
 
@@ -8378,6 +8823,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /sandboxes/{sandboxId}/files:
     get:
       operationId: readSandboxFile
@@ -8438,6 +8885,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     put:
       operationId: writeSandboxFile
       summary: Upload a file
@@ -8502,6 +8951,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     delete:
       operationId: deleteSandboxFile
       summary: Delete a file or directory
@@ -8553,6 +9004,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /sandboxes/{sandboxId}/files/list:
     get:
       operationId: listSandboxFiles
@@ -8655,6 +9108,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /sandboxes/{sandboxId}/logs:
     get:
       operationId: getSandboxLogs
@@ -8828,7 +9283,7 @@ paths:
         - admin
         - developer
       description: |-
-        Keeps memory and disk. Compute billing stops; snapshot storage is billed per GB-hour. Returns 202 while pausing (200-equivalent body if already paused).
+        Keeps memory and disk. Compute billing stops; snapshot storage is billed per GB-hour. Returns 202 while pausing and 200 when the sandbox is already paused.
 
         **Auth:** session, or API key with scope `sandboxes:write`.
 
@@ -8842,6 +9297,12 @@ paths:
           description: Identifier of the sandbox.
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
+        '200':
+          description: Already paused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sandbox'
         '202':
           description: Success.
           content:
@@ -8965,6 +9426,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /sandboxes/{sandboxId}/resume:
     post:
       operationId: resumeSandbox
@@ -8995,7 +9458,7 @@ paths:
           description: Identifier of the sandbox.
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -9140,6 +9603,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /ssh-keys:
     get:
       operationId: listSshKeys
@@ -12518,6 +12983,72 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /account/licence-confirmations:
+    post:
+      operationId: confirmLicence
+      summary: Record that you hold a licence for software you bring
+      tags:
+        - Compliance
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+      description: |-
+        Recorded with the user, time and wording version when a Windows server is ordered.
+
+        **Auth:** dashboard session only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                product:
+                  type: string
+                  enum:
+                    - WINDOWS
+                wordingVersion:
+                  type: string
+                  maxLength: 40
+              required:
+                - product
+                - wordingVersion
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  product:
+                    type: string
+                  wordingVersion:
+                    type: string
+                  confirmedAt:
+                    type: string
+                    format: date-time
+                required:
+                  - id
+                  - product
+                  - wordingVersion
+                  - confirmedAt
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /account/consents:
     get:
       operationId: getConsents
@@ -12628,7 +13159,7 @@ paths:
         - owner
         - admin
         - billing
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. UK and EEA consumers can cancel within 14 days of a top-up unless they consented to immediate supply. Business accounts get 403 `withdrawal_not_available`.'
+      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Consumers can cancel within 14 days of a top-up unless they gave up that right at checkout (409 `conflict`, reason `withdrawal_waived`). Business accounts get 403 `withdrawal_not_available`.'
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -12704,6 +13235,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '429':
@@ -12966,7 +13499,273 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /limits:
+    get:
+      operationId: getLimits
+      summary: Account limits and use
+      tags:
+        - Limits
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - vms:read
+        - sandboxes:read
+        - ci:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        Every limit of the organization with its current use, and what raises it.
 
+        **Auth:** session, or API key with scope `vms:read`, `sandboxes:read` or `ci:read`.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              example:
+                level: new
+                limits:
+                  - { key: vms.count, value: 3, used: 2, source: level }
+                  - { key: vms.vcpu, value: 8, used: 4, source: level }
+                  - { key: vms.memoryGib, value: 32, used: 8, source: level }
+                  - { key: vms.extraIps, value: 1, used: 0, source: level }
+                  - { key: sandboxes.concurrent, value: 20, used: 3, source: plan }
+                  - { key: sandboxes.vcpu, value: 32, used: 6, source: plan }
+                  - { key: ci.maxPaygRunners, value: 20, used: 0, source: plan }
+                  - { key: ci.vcpu, value: 32, used: 0, source: plan }
+                next:
+                  level: verified
+                  needs:
+                    - { code: card_or_wait, have: '2', need: '7' }
+                raise: automatic_or_request
+                payments:
+                  tier: 0
+                  maxPayment: { currency: USD, amountMinor: '25000' }
+                  maxPerDay: { currency: USD, amountMinor: '50000' }
+                  maxPerHour: { currency: USD, amount: '5' }
+                  next:
+                    tier: 1
+                    needs:
+                      - { code: days_since_payment, have: '2', need: '7' }
+                outboundMail: { organization: false, vmIds: [] }
+              schema:
+                $ref: '#/components/schemas/AccountLimits'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /limits/requests:
+    get:
+      operationId: listLimitRequests
+      summary: List your limit requests
+      tags:
+        - Limits
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        The latest 100 requests, newest first.
+
+        **Auth:** dashboard session only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              example:
+                data:
+                  - { id: limreq_1, kind: limit, key: vms.count, vmId: null, currentValue: 3, requestedValue: 6, approvedValue: 4, reason: Load test before our launch., status: partial, decisionNote: 'Four now, write again after the test.', createdAt: '2026-12-20T09:00:00Z', decidedAt: '2026-12-20T11:30:00Z' }
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LimitRequest'
+                required:
+                  - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createLimitRequest
+      summary: Ask for a higher limit or for outgoing port 25
+      tags:
+        - Limits
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        One open request per limit or server. We email the decision.
+
+        Outgoing port 25 is closed on every server until a request is approved.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LimitRequestInput'
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /identity-check:
+    get:
+      operationId: getIdentityCheck
+      summary: Identity check status
+      tags:
+        - Limits
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        Only organizations we have asked get a check. While `required` is true, new paid resources are refused with 403 `identity_check_required`; existing ones keep running.
+
+        **Auth:** dashboard session only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              example:
+                required: false
+                check: null
+              schema:
+                $ref: '#/components/schemas/IdentityCheckStatus'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /identity-check/sessions:
+    post:
+      operationId: startIdentityCheck
+      summary: Start or continue the identity check
+      tags:
+        - Limits
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        Returns the page where the customer completes the check.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                part:
+                  type: string
+                  enum:
+                    - person
+                    - company
+                language:
+                  type: string
+                  enum:
+                    - en
+                    - pt
+              required:
+                - part
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                required:
+                  - url
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '200':
+          description: The unfinished session, opened again.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                required:
+                  - url
 components:
   securitySchemes:
     session:
@@ -12984,7 +13783,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+      description: Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
       schema:
         type: string
         maxLength: 255
@@ -13191,6 +13990,394 @@ components:
               message: The sandbox did not start within 30 seconds and was not billed.
               requestId: req_01HZX4K7T9QW3M2B8V6N5C1D0E
   schemas:
+    LimitKey:
+      type: string
+      enum:
+        - vms.count
+        - vms.vcpu
+        - vms.memoryGib
+        - vms.extraIps
+        - sandboxes.concurrent
+        - sandboxes.vcpu
+        - ci.maxPaygRunners
+        - ci.vcpu
+    LimitLevel:
+      type: string
+      enum:
+        - new
+        - verified
+        - established
+        - trusted
+    LimitNeed:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+            - first_payment
+            - payments
+            - paid_total
+            - days_since_payment
+            - card_or_wait
+        have:
+          type: string
+        need:
+          type: string
+          description: Money values are minor units of `currency`.
+        currency:
+          type: string
+          enum:
+            - USD
+            - EUR
+            - GBP
+      required:
+        - code
+        - have
+        - need
+    AccountLimits:
+      type: object
+      properties:
+        level:
+          $ref: '#/components/schemas/LimitLevel'
+        limits:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                $ref: '#/components/schemas/LimitKey'
+              value:
+                type:
+                  - integer
+                  - 'null'
+                description: Null means no limit.
+              used:
+                type: integer
+              source:
+                type: string
+                enum:
+                  - override
+                  - level
+                  - plan
+                  - none
+            required:
+              - key
+              - value
+              - used
+              - source
+        next:
+          oneOf:
+            - type: object
+              properties:
+                level:
+                  $ref: '#/components/schemas/LimitLevel'
+                needs:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/LimitNeed'
+              required:
+                - level
+                - needs
+            - type: 'null'
+        raise:
+          type: string
+          enum:
+            - automatic_or_request
+            - request
+        outboundMail:
+          type: object
+          properties:
+            organization:
+              type: boolean
+            vmIds:
+              type: array
+              items:
+                type: string
+          required:
+            - organization
+            - vmIds
+        payments:
+          type: object
+          description: Payment sizes and the hourly spend ceiling for this account, and what raises them.
+          properties:
+            tier:
+              type: integer
+              minimum: 0
+              maximum: 2
+            maxPayment:
+              $ref: '#/components/schemas/MoneyMinor'
+            maxPerDay:
+              $ref: '#/components/schemas/MoneyMinor'
+            maxPerHour:
+              description: Null means no hourly ceiling. An active paid plan removes it.
+              oneOf:
+                - $ref: '#/components/schemas/MoneyDecimal'
+                - type: 'null'
+            next:
+              oneOf:
+                - $ref: '#/components/schemas/PaymentTierNext'
+                - type: 'null'
+          required:
+            - tier
+            - maxPayment
+            - maxPerDay
+            - maxPerHour
+            - next
+      required:
+        - level
+        - payments
+        - limits
+        - next
+        - raise
+        - outboundMail
+    PaymentTierNext:
+      type: object
+      properties:
+        tier:
+          type: integer
+          minimum: 1
+          maximum: 2
+        needs:
+          type: array
+          items:
+            $ref: '#/components/schemas/LimitNeed'
+      required:
+        - tier
+        - needs
+    LimitRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - limit
+            - outbound_mail
+        key:
+          type: string
+        vmId:
+          type:
+            - string
+            - 'null'
+        currentValue:
+          type:
+            - integer
+            - 'null'
+        requestedValue:
+          type:
+            - integer
+            - 'null'
+        approvedValue:
+          type:
+            - integer
+            - 'null'
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+            - partial
+            - declined
+        decisionNote:
+          type:
+            - string
+            - 'null'
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - kind
+        - key
+        - vmId
+        - currentValue
+        - requestedValue
+        - approvedValue
+        - reason
+        - status
+        - decisionNote
+        - createdAt
+        - decidedAt
+    LimitRequestInput:
+      oneOf:
+        - type: object
+          properties:
+            kind:
+              type: string
+              const: limit
+            key:
+              $ref: '#/components/schemas/LimitKey'
+            requestedValue:
+              type: integer
+              minimum: 1
+            reason:
+              type: string
+              minLength: 10
+              maxLength: 1000
+          required:
+            - kind
+            - key
+            - requestedValue
+            - reason
+        - type: object
+          properties:
+            kind:
+              type: string
+              const: outbound_mail
+            vmId:
+              type:
+                - string
+                - 'null'
+              description: One server, or null for the whole organization.
+            reason:
+              type: string
+              minLength: 10
+              maxLength: 1000
+          required:
+            - kind
+            - reason
+    IdentityCheck:
+      type: object
+      properties:
+        id:
+          type: string
+        business:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - requested
+            - started
+            - in_review
+            - approved
+            - declined
+            - expired
+            - cancelled
+        parts:
+          type: array
+          items:
+            type: object
+            properties:
+              part:
+                type: string
+                enum:
+                  - person
+                  - company
+              status:
+                type: string
+                enum:
+                  - requested
+                  - started
+                  - in_review
+                  - approved
+                  - declined
+                  - expired
+                  - cancelled
+              available:
+                type: boolean
+                description: False when the online check is not available; support does it with the customer.
+            required:
+              - part
+              - status
+              - available
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - business
+        - status
+        - parts
+        - createdAt
+        - decidedAt
+    IdentityCheckStatus:
+      type: object
+      properties:
+        required:
+          type: boolean
+        check:
+          oneOf:
+            - $ref: '#/components/schemas/IdentityCheck'
+            - type: 'null'
+      required:
+        - required
+        - check
+    Onboarding:
+      type: object
+      properties:
+        goal:
+          type:
+            - string
+            - 'null'
+          enum:
+            - sandboxes
+            - ci
+            - vms
+            - none
+            - null
+        dismissed:
+          type: boolean
+        welcome:
+          type: boolean
+        steps:
+          type: object
+          description: Time each step was first seen in real records, or null.
+          properties:
+            cardVerifiedAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            firstSandboxAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            firstCiJobAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            firstVmAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            firstApiKeyCallAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+          required:
+            - cardVerifiedAt
+            - firstSandboxAt
+            - firstCiJobAt
+            - firstVmAt
+            - firstApiKeyCallAt
+        updatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - goal
+        - dismissed
+        - welcome
+        - steps
+        - updatedAt
     ApiKey:
       type: object
       properties:
@@ -13463,7 +14650,27 @@ components:
             - ACTIVE
             - CLOSING
             - CLOSED
+        access:
+          type: string
+          enum:
+            - OPEN
+            - PAYMENT_HOLD
+            - SUSPENDED
+            - CLOSING
+            - CLOSED
+          description: What the account may do now. `PAYMENT_HOLD` blocks new orders only; in every state after it nothing runs.
+        suspendedReason:
+          type:
+            - string
+            - 'null'
+          enum:
+            - ABUSE
+            - INVOICE_OVERDUE
+            - SANCTIONS
+            - null
       required:
+        - access
+        - suspendedReason
         - autoPay
         - currencyLocked
         - state
@@ -13538,14 +14745,135 @@ components:
       required:
         - data
         - nextCursor
+    AbuseCase:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - PAUSED
+            - REINSTATED
+            - CLOSED
+        reason:
+          type: string
+        openedAt:
+          type: string
+          format: date-time
+        respondBy:
+          type: string
+          format: date-time
+        appealedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        dataRequestedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        dataHandledAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        decidedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - status
+        - reason
+        - openedAt
+        - respondBy
+        - appealedAt
+        - dataRequestedAt
+        - dataHandledAt
+        - decidedAt
+    CustomerTypes:
+      type: object
+      properties:
+        business:
+          type: object
+          properties:
+            requires:
+              type: array
+              items:
+                type: string
+            consequences:
+              type: array
+              items:
+                type: string
+            closureFee:
+              type: object
+              description: Processing cost taken from a closure refund, by the card or method each payment used.
+              properties:
+                ukCardPercent:
+                  type: string
+                eeaCardPercent:
+                  type: string
+                otherCardPercent:
+                  type: string
+                cryptoPercent:
+                  type: string
+                perCardPayment:
+                  $ref: '#/components/schemas/MoneyMinor'
+              required:
+                - ukCardPercent
+                - eeaCardPercent
+                - otherCardPercent
+                - cryptoPercent
+                - perCardPayment
+            disputeFee:
+              $ref: '#/components/schemas/MoneyMinor'
+          required:
+            - requires
+            - consequences
+            - closureFee
+            - disputeFee
+        consumer:
+          type: object
+          properties:
+            requires:
+              type: array
+              items:
+                type: string
+            consequences:
+              type: array
+              items:
+                type: string
+          required:
+            - requires
+            - consequences
+      required:
+        - business
+        - consumer
     BillingProfile:
       type: object
       properties:
         legalName:
           type: string
           maxLength: 200
+          description: The company name for a business, or the person's name.
         isBusiness:
           type: boolean
+          description: True only with a company name and a `vatId` or `companyNumber`. Everyone else, sole traders included, is a consumer. See `GET /billing/customer-types` for what each choice means.
+        customerType:
+          type: string
+          readOnly: true
+          enum:
+            - business
+            - consumer
+        companyNumber:
+          description: Company registration number, any country.
+          type:
+            - string
+            - 'null'
+          maxLength: 64
         email:
           type: string
           format: email
@@ -13569,9 +14897,11 @@ components:
             - string
             - 'null'
         vatId:
+          description: VAT or tax number, any country.
           type:
             - string
             - 'null'
+          maxLength: 64
         vatIdStatus:
           type:
             - string
@@ -13896,11 +15226,26 @@ components:
               code:
                 type: string
                 enum:
+                  - abuse_review
                   - open_dispute
+                  - open_invoices
+              count:
+                type: integer
+            required:
+              - code
+              - count
+        stopping:
+          type: array
+          description: Services that stop at the request and are deleted when the grace period ends.
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                enum:
                   - running_sandboxes
                   - running_ci_jobs
                   - cloud_vms_exist
-                  - open_invoices
               count:
                 type: integer
             required:
@@ -13908,6 +15253,19 @@ components:
               - count
         refundable:
           $ref: '#/components/schemas/MoneyMinor'
+          description: What the customer receives, after `fee`.
+        fee:
+          $ref: '#/components/schemas/MoneyMinor'
+          description: Payment processing cost of the refund. Business customers only; zero for consumers.
+        statutoryRefund:
+          $ref: '#/components/schemas/MoneyMinor'
+          description: Unused days of subscriptions bought by a consumer within the last 14 days. Included in `refundable`.
+        owed:
+          $ref: '#/components/schemas/MoneyMinor'
+          description: What the balance does not cover.
+        refundWithinDays:
+          type: integer
+          description: The refund arrives within this many days of the closure request. 14 when part of it falls under the 14-day right to cancel, otherwise 30.
         refundToCard:
           $ref: '#/components/schemas/MoneyMinor'
         refundManual:
@@ -13916,29 +15274,118 @@ components:
           $ref: '#/components/schemas/MoneyMinor'
         balanceForfeited:
           $ref: '#/components/schemas/MoneyMinor'
-          description: Purchased balance that is forfeited on closure. Business customers only; zero for consumers.
+          description: Unspent SLA service credit, which is lost on closure for every customer.
         customerType:
           type: string
           enum:
             - business
             - consumer
-          description: Business customers forfeit purchased balance on closure; consumers get it refunded (`refundable`, split into `refundToCard` and `refundManual`).
+          description: Both get unspent purchased balance back (`refundable`, split into `refundToCard` and `refundManual`); a business pays `fee`.
         state:
           type: string
           enum:
             - NONE
             - CLOSING
             - CLOSED
+        graceDays:
+          type: integer
+          description: Days between the request and the deletion.
+        requestedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        graceEndsAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: When the services and their backups are deleted. Set while the account is closing.
+        canCancel:
+          type: boolean
+          description: True until the grace period ends; use `POST /billing/closure/cancel`.
       required:
         - canClose
         - blockers
+        - stopping
         - refundable
+        - fee
+        - statutoryRefund
+        - owed
+        - refundWithinDays
         - refundToCard
         - refundManual
         - grantsForfeited
         - balanceForfeited
         - customerType
         - state
+        - graceDays
+        - requestedAt
+        - graceEndsAt
+        - canCancel
+    SubscriptionCancellation:
+      type: object
+      properties:
+        eligible:
+          type: boolean
+        reason:
+          type:
+            - string
+            - 'null'
+          enum:
+            - not_a_consumer
+            - period_ended
+            - not_paid
+            - already_cancelled
+            - null
+          description: Why the 14-day right does not apply.
+        until:
+          type: string
+          format: date-time
+          description: Last moment to cancel with a refund.
+        paid:
+          $ref: '#/components/schemas/MoneyMinor'
+        used:
+          $ref: '#/components/schemas/MoneyMinor'
+          description: Price of the days used, which is kept.
+        refund:
+          $ref: '#/components/schemas/MoneyMinor'
+          description: Goes back to the original payment method.
+        toBalance:
+          $ref: '#/components/schemas/MoneyMinor'
+          description: Goes back to the account balance, because service credit paid it.
+        refundWithinDays:
+          type: integer
+        cancelled:
+          type:
+            - object
+            - 'null'
+          properties:
+            requestedAt:
+              type: string
+              format: date-time
+            refundDueAt:
+              type: string
+              format: date-time
+            refund:
+              $ref: '#/components/schemas/MoneyMinor'
+            toBalance:
+              $ref: '#/components/schemas/MoneyMinor'
+          required:
+            - requestedAt
+            - refundDueAt
+            - refund
+            - toBalance
+      required:
+        - eligible
+        - reason
+        - until
+        - paid
+        - used
+        - refund
+        - toBalance
+        - refundWithinDays
+        - cancelled
     CreditGrant:
       type: object
       properties:
@@ -14094,6 +15541,7 @@ components:
                 - plan_required
                 - beta_terms_required
                 - ci_on_hold
+                - org_not_allowed
                 - trust_limit_reached
                 - payment_required
                 - insufficient_balance
@@ -14133,6 +15581,7 @@ components:
                 - timeout_exceeds_plan
                 - amount_out_of_range
                 - plan_unavailable
+                - identity_check_required
                 - image_unavailable
                 - downgrade_not_supported
                 - confirmation_required
@@ -14494,6 +15943,9 @@ components:
             - DISPUTE_LOST
             - MIGRATION_OPENING
             - BALANCE_FORFEIT
+            - CLOSURE_FEE
+            - DISPUTE_FEE
+            - ABUSE_COSTS
         occurredAt:
           type: string
           format: date-time
@@ -14754,6 +16206,12 @@ components:
           type:
             - string
             - 'null'
+        cancellationWaivedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: When the customer gave up the 14-day right to cancel this top-up, or null when the right applies.
         processingCompletesAt:
           type:
             - string

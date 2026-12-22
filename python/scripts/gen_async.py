@@ -52,7 +52,7 @@ class AsyncVMArea(_Base):
                 return parse(resp, call.response)
             error = to_error(resp)
             code = None if error.code == "unknown_error" else error.code
-            if not retryable(error.status, code, prep.safe) or attempt >= self._cfg.max_retries:
+            if not retryable(error.status, code, prep.read, prep.keyed) or attempt >= self._cfg.max_retries:
                 raise error
             wait = backoff(self._cfg, attempt, error.retry_after_seconds)
             if wait is None:

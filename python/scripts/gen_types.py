@@ -24,6 +24,7 @@ INLINE = {
     ("get", "/sandboxes/limits", "200"): "SandboxLimits",
     ("get", "/sandboxes/usage", "200"): "SandboxUsage",
     ("get", "/billing/status", "200"): "BillingStatus",
+    ("get", "/billing/spend-caps", "200"): "SpendCapList",
     ("get", "/ci/usage", "200"): "CiUsage",
     ("get", "/sandbox-templates/{templateId}", "200"): "SandboxTemplateDetail",
     ("get", "/sandbox-templates/{templateId}/builds/{buildId}/logs", "200"): "BuildLogs",

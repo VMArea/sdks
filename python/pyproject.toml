@@ -26,7 +26,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://vmarea.com/docs"
-Repository = "https://github.com/vmarea/sdks"
+Repository = "https://github.com/VMArea/sdks"
 Issues = "https://vmarea.com/support"
 
 [project.optional-dependencies]
@@ -36,7 +36,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6", "mypy>=1.11", "pyyaml>=
 packages = ["src/vmarea"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/vmarea", "tests", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "pyproject.toml"]
+include = ["src/vmarea", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

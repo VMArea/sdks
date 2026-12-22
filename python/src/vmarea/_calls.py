@@ -61,7 +61,7 @@ def sandbox_pause(sandbox_id: str, idempotency_key: Optional[str], timeout: Opti
 
 
 def sandbox_resume(sandbox_id: str, timeout_seconds: Optional[int], idempotency_key: Optional[str], timeout: Optional[float]) -> Call:
-    return Call("POST", f"/sandboxes/{_q(sandbox_id)}/resume", json=_body(timeoutSeconds=timeout_seconds), idempotency="auto",
+    return Call("POST", f"/sandboxes/{_q(sandbox_id)}/resume", json=_body(timeoutSeconds=timeout_seconds) or None, idempotency="auto",
                 **_opts(idempotency_key, timeout))
 
 
@@ -186,6 +186,10 @@ def vm_locations(timeout: Optional[float]) -> Call:
 
 def billing_account(timeout: Optional[float]) -> Call:
     return Call("GET", "/billing/account", timeout=timeout)
+
+
+def billing_spend_caps(timeout: Optional[float]) -> Call:
+    return Call("GET", "/billing/spend-caps", timeout=timeout)
 
 
 def billing_status(timeout: Optional[float]) -> Call:

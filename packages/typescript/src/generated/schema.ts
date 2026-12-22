@@ -259,6 +259,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/abuse-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the latest review of this account
+         * @description The latest case in which we paused this account under the Acceptable Use Policy, or null.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        get: operations["getAbuseCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/abuse-case/responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appeal or ask for your data
+         * @description Each kind can be sent once, before `respondBy`.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["respondToAbuseCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/account": {
         parameters: {
             query?: never;
@@ -338,13 +382,37 @@ export interface paths {
         put?: never;
         /**
          * Close the account
-         * @description Needs a recent step-up (403 `step_up_required`). Credit grants are forfeited. Business customers forfeit the remaining purchased balance; consumers get it refunded to the original payment method where possible, otherwise by manual transfer. Errors: 409 `closure_blocked` with `details.blockers`.
+         * @description Locks the account and stops every service at once. The owner can cancel for 7 days with `POST /billing/closure/cancel`; then the services and their backups are deleted and the balance is settled. Needs a recent step-up (403 `step_up_required`). Free credit and SLA credit are lost. Unspent purchased balance is refunded within 30 days to the original payment method where possible, otherwise by manual transfer. A business pays the processing cost of the refund (`fee`); a consumer pays nothing. Errors: 409 `closure_blocked` with `details.blockers`.
          *
          *     **Auth:** dashboard session only.
          *
          *     **Roles:** `owner`.
          */
         post: operations["requestClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/closure/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the closure
+         * @description Unlocks the account and starts the Cloud VMs that were running. Errors: 409 `invalid_state` with `details.reason: grace_ended` once the 7 days are over.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`.
+         */
+        post: operations["cancelClosure"];
         delete?: never;
         options?: never;
         head?: never;
@@ -374,6 +442,28 @@ export interface paths {
          *     **Roles:** `owner`, `admin`, `billing`.
          */
         put: operations["setBillingCurrency"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/customer-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a business and a consumer account mean
+         * @description Shown beside the choice in the billing details form. Codes are stable; amounts are in the account currency.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        get: operations["getCustomerTypes"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -953,13 +1043,45 @@ export interface paths {
         put?: never;
         /**
          * Cancel at period end
-         * @description Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. No pro-rata refunds.
+         * @description Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund; a consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
          *
          *     **Auth:** dashboard session only.
          *
          *     **Roles:** `owner`, `admin`, `billing`.
          */
         post: operations["cancelSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscriptions/{subscriptionId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the 14-day cancellation
+         * @description What a consumer gets back for cancelling now: the days not used, by whole days. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`.
+         */
+        get: operations["getSubscriptionCancellation"];
+        put?: never;
+        /**
+         * Cancel within 14 days with a refund
+         * @description Ends the service now and refunds the unused days to the original payment method within 14 days. Repeating the request returns the same cancellation. Errors: 409 `invalid_state` when the right does not apply, 409 `conflict` with `details.reason: refund_changed` when the refund is now lower than `expectedRefundMinor`.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`.
+         */
+        post: operations["cancelSubscriptionWithRefund"];
         delete?: never;
         options?: never;
         head?: never;
@@ -999,7 +1121,7 @@ export interface paths {
         put?: never;
         /**
          * Add funds
-         * @description Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required`, 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
+         * @description Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required` (the consent wording has changed), 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1830,6 +1952,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get onboarding state
+         * @description The goal the organization chose, whether the console checklist is hidden and the steps derived from real records. `welcome` is true only for a new organization with no activity that has not chosen a goal or hidden the checklist.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** any member.
+         */
+        get: operations["getOnboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update onboarding choices
+         * @description Sets the goal, the hidden flag or both. Steps cannot be set; they come from real records.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`, `developer`.
+         */
+        patch: operations["updateOnboarding"];
+        trace?: never;
+    };
     "/org": {
         parameters: {
             query?: never;
@@ -2233,7 +2387,7 @@ export interface paths {
         };
         /**
          * Get sandbox usage
-         * @description Amounts are visible to owner, admin and billing; other roles get quantities with amounts omitted.
+         * @description Amounts are visible to owner, admin and billing; other roles get quantities with amounts omitted. `from` defaults to the start of the current month and `to` to now.
          *
          *     **Auth:** session, or API key with scope `sandboxes:read`.
          *
@@ -2425,7 +2579,7 @@ export interface paths {
         put?: never;
         /**
          * Pause a sandbox
-         * @description Keeps memory and disk. Compute billing stops; snapshot storage is billed per GB-hour. Returns 202 while pausing (200-equivalent body if already paused).
+         * @description Keeps memory and disk. Compute billing stops; snapshot storage is billed per GB-hour. Returns 202 while pausing and 200 when the sandbox is already paused.
          *
          *     **Auth:** session, or API key with scope `sandboxes:write`.
          *
@@ -3300,6 +3454,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/licence-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that you hold a licence for software you bring
+         * @description Recorded with the user, time and wording version when a Windows server is ordered.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["confirmLicence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account/consents": {
         parameters: {
             query?: never;
@@ -3353,7 +3529,7 @@ export interface paths {
         };
         /**
          * List cancellation (withdrawal) requests
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. UK and EEA consumers can cancel within 14 days of a top-up unless they consented to immediate supply. Business accounts get 403 `withdrawal_not_available`.
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Consumers can cancel within 14 days of a top-up unless they gave up that right at checkout (409 `conflict`, reason `withdrawal_waived`). Business accounts get 403 `withdrawal_not_available`.
          */
         get: operations["listWithdrawals"];
         put?: never;
@@ -3472,10 +3648,231 @@ export interface paths {
         patch: operations["updateSsoConnection"];
         trace?: never;
     };
+    "/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Account limits and use
+         * @description Every limit of the organization with its current use, and what raises it.
+         *
+         *     **Auth:** session, or API key with scope `vms:read`, `sandboxes:read` or `ci:read`.
+         */
+        get: operations["getLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/limits/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your limit requests
+         * @description The latest 100 requests, newest first.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        get: operations["listLimitRequests"];
+        put?: never;
+        /**
+         * Ask for a higher limit or for outgoing port 25
+         * @description One open request per limit or server. We email the decision.
+         *
+         *     Outgoing port 25 is closed on every server until a request is approved.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["createLimitRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Identity check status
+         * @description Only organizations we have asked get a check. While `required` is true, new paid resources are refused with 403 `identity_check_required`; existing ones keep running.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        get: operations["getIdentityCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-check/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start or continue the identity check
+         * @description Returns the page where the customer completes the check.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["startIdentityCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        LimitKey: "vms.count" | "vms.vcpu" | "vms.memoryGib" | "vms.extraIps" | "sandboxes.concurrent" | "sandboxes.vcpu" | "ci.maxPaygRunners" | "ci.vcpu";
+        /** @enum {string} */
+        LimitLevel: "new" | "verified" | "established" | "trusted";
+        LimitNeed: {
+            /** @enum {string} */
+            code: "first_payment" | "payments" | "paid_total" | "days_since_payment" | "card_or_wait";
+            have: string;
+            /** @description Money values are minor units of `currency`. */
+            need: string;
+            /** @enum {string} */
+            currency?: "USD" | "EUR" | "GBP";
+        };
+        AccountLimits: {
+            level: components["schemas"]["LimitLevel"];
+            limits: {
+                key: components["schemas"]["LimitKey"];
+                /** @description Null means no limit. */
+                value: number | null;
+                used: number;
+                /** @enum {string} */
+                source: "override" | "level" | "plan" | "none";
+            }[];
+            next: {
+                level: components["schemas"]["LimitLevel"];
+                needs: components["schemas"]["LimitNeed"][];
+            } | null;
+            /** @enum {string} */
+            raise: "automatic_or_request" | "request";
+            outboundMail: {
+                organization: boolean;
+                vmIds: string[];
+            };
+            /** @description Payment sizes and the hourly spend ceiling for this account, and what raises them. */
+            payments: {
+                tier: number;
+                maxPayment: components["schemas"]["MoneyMinor"];
+                maxPerDay: components["schemas"]["MoneyMinor"];
+                /** @description Null means no hourly ceiling. An active paid plan removes it. */
+                maxPerHour: components["schemas"]["MoneyDecimal"] | null;
+                next: components["schemas"]["PaymentTierNext"] | null;
+            };
+        };
+        PaymentTierNext: {
+            tier: number;
+            needs: components["schemas"]["LimitNeed"][];
+        };
+        LimitRequest: {
+            id: string;
+            /** @enum {string} */
+            kind: "limit" | "outbound_mail";
+            key: string;
+            vmId: string | null;
+            currentValue: number | null;
+            requestedValue: number | null;
+            approvedValue: number | null;
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "partial" | "declined";
+            decisionNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        LimitRequestInput: {
+            /** @constant */
+            kind: "limit";
+            key: components["schemas"]["LimitKey"];
+            requestedValue: number;
+            reason: string;
+        } | {
+            /** @constant */
+            kind: "outbound_mail";
+            /** @description One server, or null for the whole organization. */
+            vmId?: string | null;
+            reason: string;
+        };
+        IdentityCheck: {
+            id: string;
+            business: boolean;
+            /** @enum {string} */
+            status: "requested" | "started" | "in_review" | "approved" | "declined" | "expired" | "cancelled";
+            parts: {
+                /** @enum {string} */
+                part: "person" | "company";
+                /** @enum {string} */
+                status: "requested" | "started" | "in_review" | "approved" | "declined" | "expired" | "cancelled";
+                /** @description False when the online check is not available; support does it with the customer. */
+                available: boolean;
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        IdentityCheckStatus: {
+            required: boolean;
+            check: components["schemas"]["IdentityCheck"] | null;
+        };
+        Onboarding: {
+            /** @enum {string|null} */
+            goal: "sandboxes" | "ci" | "vms" | "none" | null;
+            dismissed: boolean;
+            welcome: boolean;
+            /** @description Time each step was first seen in real records, or null. */
+            steps: {
+                /** Format: date-time */
+                cardVerifiedAt: string | null;
+                /** Format: date-time */
+                firstSandboxAt: string | null;
+                /** Format: date-time */
+                firstCiJobAt: string | null;
+                /** Format: date-time */
+                firstVmAt: string | null;
+                /** Format: date-time */
+                firstApiKeyCallAt: string | null;
+            };
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
         ApiKey: {
             /** @description Opaque identifier. */
             id: string;
@@ -3577,6 +3974,13 @@ export interface components {
             trustTier: number;
             /** @enum {string} */
             status: "ACTIVE" | "CLOSING" | "CLOSED";
+            /**
+             * @description What the account may do now. `PAYMENT_HOLD` blocks new orders only; in every state after it nothing runs.
+             * @enum {string}
+             */
+            access: "OPEN" | "PAYMENT_HOLD" | "SUSPENDED" | "CLOSING" | "CLOSED";
+            /** @enum {string|null} */
+            suspendedReason: "ABUSE" | "INVOICE_OVERDUE" | "SANCTIONS" | null;
         };
         BillingDocument: {
             /** @description Opaque identifier. */
@@ -3601,9 +4005,52 @@ export interface components {
             /** @description Cursor for the next page; null on the last page. */
             nextCursor: string | null;
         };
+        AbuseCase: {
+            id: string;
+            /** @enum {string} */
+            status: "PAUSED" | "REINSTATED" | "CLOSED";
+            reason: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            respondBy: string;
+            /** Format: date-time */
+            appealedAt: string | null;
+            /** Format: date-time */
+            dataRequestedAt: string | null;
+            /** Format: date-time */
+            dataHandledAt: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        CustomerTypes: {
+            business: {
+                requires: string[];
+                consequences: string[];
+                /** @description Processing cost taken from a closure refund, by the card or method each payment used. */
+                closureFee: {
+                    ukCardPercent: string;
+                    eeaCardPercent: string;
+                    otherCardPercent: string;
+                    cryptoPercent: string;
+                    perCardPayment: components["schemas"]["MoneyMinor"];
+                };
+                disputeFee: components["schemas"]["MoneyMinor"];
+            };
+            consumer: {
+                requires: string[];
+                consequences: string[];
+            };
+        };
         BillingProfile: {
+            /** @description The company name for a business, or the person's name. */
             legalName: string;
+            /** @description True only with a company name and a `vatId` or `companyNumber`. Everyone else, sole traders included, is a consumer. See `GET /billing/customer-types` for what each choice means. */
             isBusiness: boolean;
+            /** @enum {string} */
+            readonly customerType?: "business" | "consumer";
+            /** @description Company registration number, any country. */
+            companyNumber?: string | null;
             /** Format: email */
             email: string;
             countryCode: string;
@@ -3611,6 +4058,7 @@ export interface components {
             city?: string | null;
             postalCode?: string | null;
             region?: string | null;
+            /** @description VAT or tax number, any country. */
             vatId?: string | null;
             /** @enum {string|null} */
             vatIdStatus?: "UNCHECKED" | "VALID" | "INVALID" | "UNAVAILABLE" | null;
@@ -3716,22 +4164,77 @@ export interface components {
             canClose: boolean;
             blockers: {
                 /** @enum {string} */
-                code: "open_dispute" | "running_sandboxes" | "running_ci_jobs" | "cloud_vms_exist" | "open_invoices";
+                code: "abuse_review" | "open_dispute" | "open_invoices";
                 count: number;
             }[];
+            /** @description Services that stop at the request and are deleted when the grace period ends. */
+            stopping: {
+                /** @enum {string} */
+                code: "running_sandboxes" | "running_ci_jobs" | "cloud_vms_exist";
+                count: number;
+            }[];
+            /** @description What the customer receives, after `fee`. */
             refundable: components["schemas"]["MoneyMinor"];
+            /** @description Payment processing cost of the refund. Business customers only; zero for consumers. */
+            fee: components["schemas"]["MoneyMinor"];
+            /** @description Unused days of subscriptions bought by a consumer within the last 14 days. Included in `refundable`. */
+            statutoryRefund: components["schemas"]["MoneyMinor"];
+            /** @description What the balance does not cover. */
+            owed: components["schemas"]["MoneyMinor"];
+            /** @description The refund arrives within this many days of the closure request. 14 when part of it falls under the 14-day right to cancel, otherwise 30. */
+            refundWithinDays: number;
             refundToCard: components["schemas"]["MoneyMinor"];
             refundManual: components["schemas"]["MoneyMinor"];
             grantsForfeited: components["schemas"]["MoneyMinor"];
-            /** @description Purchased balance that is forfeited on closure. Business customers only; zero for consumers. */
+            /** @description Unspent SLA service credit, which is lost on closure for every customer. */
             balanceForfeited: components["schemas"]["MoneyMinor"];
             /**
-             * @description Business customers forfeit purchased balance on closure; consumers get it refunded (`refundable`, split into `refundToCard` and `refundManual`).
+             * @description Both get unspent purchased balance back (`refundable`, split into `refundToCard` and `refundManual`); a business pays `fee`.
              * @enum {string}
              */
             customerType: "business" | "consumer";
             /** @enum {string} */
             state: "NONE" | "CLOSING" | "CLOSED";
+            /** @description Days between the request and the deletion. */
+            graceDays: number;
+            /** Format: date-time */
+            requestedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When the services and their backups are deleted. Set while the account is closing.
+             */
+            graceEndsAt: string | null;
+            /** @description True until the grace period ends; use `POST /billing/closure/cancel`. */
+            canCancel: boolean;
+        };
+        SubscriptionCancellation: {
+            eligible: boolean;
+            /**
+             * @description Why the 14-day right does not apply.
+             * @enum {string|null}
+             */
+            reason: "not_a_consumer" | "period_ended" | "not_paid" | "already_cancelled" | null;
+            /**
+             * Format: date-time
+             * @description Last moment to cancel with a refund.
+             */
+            until: string;
+            paid: components["schemas"]["MoneyMinor"];
+            /** @description Price of the days used, which is kept. */
+            used: components["schemas"]["MoneyMinor"];
+            /** @description Goes back to the original payment method. */
+            refund: components["schemas"]["MoneyMinor"];
+            /** @description Goes back to the account balance, because service credit paid it. */
+            toBalance: components["schemas"]["MoneyMinor"];
+            refundWithinDays: number;
+            cancelled: {
+                /** Format: date-time */
+                requestedAt: string;
+                /** Format: date-time */
+                refundDueAt: string;
+                refund: components["schemas"]["MoneyMinor"];
+                toBalance: components["schemas"]["MoneyMinor"];
+            } | null;
         };
         CreditGrant: {
             /** @description Opaque identifier. */
@@ -3909,7 +4412,7 @@ export interface components {
             /** @description Opaque identifier. */
             id: string;
             /** @enum {string} */
-            kind: "TOPUP" | "USAGE" | "RECURRING_CHARGE" | "PLAN_FEE" | "TRIAL_GRANT" | "GRANT_EXPIRY" | "ADMIN_CREDIT" | "ADMIN_ADJUST" | "WRITE_OFF" | "REFUND_RESERVE" | "REFUND_SETTLE" | "REFUND_FAIL" | "DISPUTE_OPEN" | "DISPUTE_WON" | "DISPUTE_LOST" | "MIGRATION_OPENING" | "BALANCE_FORFEIT";
+            kind: "TOPUP" | "USAGE" | "RECURRING_CHARGE" | "PLAN_FEE" | "TRIAL_GRANT" | "GRANT_EXPIRY" | "ADMIN_CREDIT" | "ADMIN_ADJUST" | "WRITE_OFF" | "REFUND_RESERVE" | "REFUND_SETTLE" | "REFUND_FAIL" | "DISPUTE_OPEN" | "DISPUTE_WON" | "DISPUTE_LOST" | "MIGRATION_OPENING" | "BALANCE_FORFEIT" | "CLOSURE_FEE" | "DISPUTE_FEE" | "ABUSE_COSTS";
             /** Format: date-time */
             occurredAt: string;
             description: string;
@@ -4014,6 +4517,11 @@ export interface components {
             invoiceId?: string | null;
             failureCode?: string | null;
             failureMessage?: string | null;
+            /**
+             * Format: date-time
+             * @description When the customer gave up the 14-day right to cancel this top-up, or null when the right applies.
+             */
+            cancellationWaivedAt?: string | null;
             /** Format: date-time */
             processingCompletesAt?: string | null;
             /** Format: date-time */
@@ -4837,7 +5345,7 @@ export interface components {
     };
     parameters: {
         /**
-         * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+         * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
          * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
          */
         IdempotencyKey: string;
@@ -4907,7 +5415,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -4962,7 +5470,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5032,7 +5540,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5211,7 +5719,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5330,7 +5838,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5372,7 +5880,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5547,6 +6055,67 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getAbuseCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        case: components["schemas"]["AbuseCase"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    respondToAbuseCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "APPEAL" | "DATA";
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseCase"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getBillingAccount: {
         parameters: {
             query?: never;
@@ -5651,7 +6220,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5844,7 +6413,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -5968,17 +6537,36 @@ export interface operations {
                      *       "canClose": false,
                      *       "blockers": [
                      *         {
+                     *           "code": "open_dispute",
+                     *           "count": 1
+                     *         }
+                     *       ],
+                     *       "stopping": [
+                     *         {
                      *           "code": "cloud_vms_exist",
                      *           "count": 1
                      *         }
                      *       ],
                      *       "refundable": {
                      *         "currency": "USD",
-                     *         "amountMinor": "0"
+                     *         "amountMinor": "3802"
                      *       },
-                     *       "refundToCard": {
+                     *       "fee": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "79"
+                     *       },
+                     *       "statutoryRefund": {
                      *         "currency": "USD",
                      *         "amountMinor": "0"
+                     *       },
+                     *       "owed": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "0"
+                     *       },
+                     *       "refundWithinDays": 30,
+                     *       "refundToCard": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "3802"
                      *       },
                      *       "refundManual": {
                      *         "currency": "USD",
@@ -5990,10 +6578,14 @@ export interface operations {
                      *       },
                      *       "balanceForfeited": {
                      *         "currency": "USD",
-                     *         "amountMinor": "3881"
+                     *         "amountMinor": "0"
                      *       },
                      *       "customerType": "business",
-                     *       "state": "NONE"
+                     *       "state": "NONE",
+                     *       "graceDays": 7,
+                     *       "requestedAt": null,
+                     *       "graceEndsAt": null,
+                     *       "canCancel": false
                      *     }
                      */
                     "application/json": components["schemas"]["ClosurePreview"];
@@ -6028,12 +6620,31 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "canClose": true,
+                     *       "canClose": false,
                      *       "blockers": [],
+                     *       "stopping": [
+                     *         {
+                     *           "code": "running_sandboxes",
+                     *           "count": 2
+                     *         }
+                     *       ],
                      *       "refundable": {
                      *         "currency": "USD",
                      *         "amountMinor": "3881"
                      *       },
+                     *       "fee": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "0"
+                     *       },
+                     *       "statutoryRefund": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "0"
+                     *       },
+                     *       "owed": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "0"
+                     *       },
+                     *       "refundWithinDays": 30,
                      *       "refundToCard": {
                      *         "currency": "USD",
                      *         "amountMinor": "2500"
@@ -6051,7 +6662,11 @@ export interface operations {
                      *         "amountMinor": "0"
                      *       },
                      *       "customerType": "consumer",
-                     *       "state": "CLOSING"
+                     *       "state": "CLOSING",
+                     *       "graceDays": 7,
+                     *       "requestedAt": "2026-12-21T09:30:00Z",
+                     *       "graceEndsAt": "2026-12-28T09:30:00Z",
+                     *       "canCancel": true
                      *     }
                      */
                     "application/json": components["schemas"]["ClosurePreview"];
@@ -6060,6 +6675,40 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelClosure: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosurePreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
@@ -6103,7 +6752,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -6146,6 +6795,30 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCustomerTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerTypes"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
@@ -6609,24 +7282,28 @@ export interface operations {
                 };
                 content: {
                     /**
-                     * @example [
-                     *       {
-                     *         "id": "clx9p3k2m0030pmt8h4f6t7a",
-                     *         "type": "card",
-                     *         "brand": "visa",
-                     *         "last4": "4242",
-                     *         "expMonth": 8,
-                     *         "expYear": 2029,
-                     *         "country": "BR",
-                     *         "funding": "credit",
-                     *         "isDefault": true,
-                     *         "automaticCharges": "active",
-                     *         "status": "ACTIVE",
-                     *         "createdAt": "2026-12-21T09:18:00Z"
-                     *       }
-                     *     ]
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "clx9p3k2m0030pmt8h4f6t7a",
+                     *           "type": "card",
+                     *           "brand": "visa",
+                     *           "last4": "4242",
+                     *           "expMonth": 8,
+                     *           "expYear": 2029,
+                     *           "country": "BR",
+                     *           "funding": "credit",
+                     *           "isDefault": true,
+                     *           "automaticCharges": "active",
+                     *           "status": "ACTIVE",
+                     *           "createdAt": "2026-12-21T09:18:00Z"
+                     *         }
+                     *       ]
+                     *     }
                      */
-                    "application/json": components["schemas"]["PaymentMethod"][];
+                    "application/json": {
+                        data: components["schemas"]["PaymentMethod"][];
+                    };
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -6640,7 +7317,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -6694,7 +7371,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -6729,7 +7406,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -6903,7 +7580,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -6967,7 +7644,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7224,6 +7901,7 @@ export interface operations {
                      *       "postalCode": "01304-001",
                      *       "region": "SP",
                      *       "vatId": null,
+                     *       "companyNumber": "12.345.678/0001-90",
                      *       "vatIdStatus": null,
                      *       "preferredLocale": "pt-BR"
                      *     }
@@ -7243,7 +7921,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7264,6 +7942,7 @@ export interface operations {
                  *       "postalCode": "01304-001",
                  *       "region": "SP",
                  *       "vatId": null,
+                 *       "companyNumber": "12.345.678/0001-90",
                  *       "preferredLocale": "pt-BR"
                  *     }
                  */
@@ -7288,6 +7967,7 @@ export interface operations {
                      *       "postalCode": "01304-001",
                      *       "region": "SP",
                      *       "vatId": null,
+                     *       "companyNumber": "12.345.678/0001-90",
                      *       "vatIdStatus": null,
                      *       "preferredLocale": "pt-BR"
                      *     }
@@ -7376,32 +8056,36 @@ export interface operations {
                 };
                 content: {
                     /**
-                     * @example [
-                     *       {
-                     *         "id": "clx9p3k2m0040cap8h4f6t7a",
-                     *         "scope": "PRODUCT",
-                     *         "productScope": "SBX",
-                     *         "period": "MONTH",
-                     *         "limit": {
-                     *           "currency": "USD",
-                     *           "amountMinor": "10000"
-                     *         },
-                     *         "action": "PAUSE",
-                     *         "alertPercents": [
-                     *           50,
-                     *           80,
-                     *           100
-                     *         ],
-                     *         "currentPeriodStart": "2026-12-01T00:00:00Z",
-                     *         "spent": {
-                     *           "currency": "USD",
-                     *           "amountMinor": "1187"
-                     *         },
-                     *         "reachedAt": null
-                     *       }
-                     *     ]
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "clx9p3k2m0040cap8h4f6t7a",
+                     *           "scope": "PRODUCT",
+                     *           "productScope": "SBX",
+                     *           "period": "MONTH",
+                     *           "limit": {
+                     *             "currency": "USD",
+                     *             "amountMinor": "10000"
+                     *           },
+                     *           "action": "PAUSE",
+                     *           "alertPercents": [
+                     *             50,
+                     *             80,
+                     *             100
+                     *           ],
+                     *           "currentPeriodStart": "2026-12-01T00:00:00Z",
+                     *           "spent": {
+                     *             "currency": "USD",
+                     *             "amountMinor": "1187"
+                     *           },
+                     *           "reachedAt": null
+                     *         }
+                     *       ]
+                     *     }
                      */
-                    "application/json": components["schemas"]["SpendCap"][];
+                    "application/json": {
+                        data: components["schemas"]["SpendCap"][];
+                    };
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -7415,7 +8099,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7502,7 +8186,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7537,7 +8221,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7632,7 +8316,7 @@ export interface operations {
                      */
                     "application/json": {
                         /** @enum {string|null} */
-                        banner?: "frozen" | "depleted" | "recharge_needs_approval" | "unpaid_invoice" | "low_balance" | null;
+                        banner?: "suspended" | "closing" | "frozen" | "depleted" | "recharge_needs_approval" | "unpaid_invoice" | "low_balance" | null;
                         /** @enum {string} */
                         state: "OK" | "LOW" | "ZERO_GRACE" | "DEPLETED";
                         actionUrl?: string | null;
@@ -7783,7 +8467,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7848,12 +8532,90 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getSubscriptionCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the subscription. */
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionCancellation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelSubscriptionWithRefund: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the subscription. */
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The `refund` shown to the customer. The request fails when the refund would be lower.
+                     * @example 8304
+                     */
+                    expectedRefundMinor: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionCancellation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     resumeSubscription: {
         parameters: {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7938,6 +8700,7 @@ export interface operations {
                  *       "amountMinor": "2500",
                  *       "method": "card",
                  *       "immediateSupplyConsent": true,
+                 *       "consentWordingVersion": "topup-waiver-2026-12-22",
                  *       "uiMode": "embedded",
                  *       "returnUrl": "https://app.vmarea.com/billing?topup=done"
                  *     }
@@ -7954,11 +8717,10 @@ export interface operations {
                     uiMode?: "embedded" | "redirect";
                     /** Format: uri */
                     returnUrl?: string;
-                    /**
-                     * @description The buyer asks for the credit to be supplied at once and acknowledges that this ends the 14-day cancellation right. Must be `true`; the time of consent is stored on the payment.
-                     * @constant
-                     */
-                    immediateSupplyConsent: true;
+                    /** @description True when a consumer ticked the box that asks for the credit at once and acknowledges losing the 14-day right to cancel this top-up. Optional: without it the top-up still works and the right applies. Ignored for business customers, who do not have the right. */
+                    immediateSupplyConsent?: boolean;
+                    /** @description Version of the box wording the customer saw. Without it no consent is recorded. */
+                    consentWordingVersion?: string;
                 };
             };
         };
@@ -8308,7 +9070,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8364,7 +9126,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8504,7 +9266,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8692,7 +9454,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8993,6 +9755,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
@@ -9004,7 +9767,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9039,7 +9802,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9104,7 +9867,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9224,7 +9987,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9380,7 +10143,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9415,7 +10178,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9505,7 +10268,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9698,7 +10461,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9817,7 +10580,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9917,7 +10680,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9969,6 +10732,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
@@ -9980,7 +10744,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10088,7 +10852,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10187,7 +10951,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10235,6 +10999,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
@@ -10290,7 +11055,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10325,7 +11090,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10438,7 +11203,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10546,6 +11311,98 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "goal": "sandboxes",
+                     *       "dismissed": false,
+                     *       "welcome": false,
+                     *       "steps": {
+                     *         "cardVerifiedAt": "2026-12-22T08:30:00Z",
+                     *         "firstSandboxAt": "2026-12-22T08:31:10Z",
+                     *         "firstCiJobAt": null,
+                     *         "firstVmAt": null,
+                     *         "firstApiKeyCallAt": null
+                     *       },
+                     *       "updatedAt": "2026-12-22T08:29:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "goal": "ci"
+                 *     }
+                 */
+                "application/json": {
+                    /** @enum {string} */
+                    goal?: "sandboxes" | "ci" | "vms" | "none";
+                    dismissed?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "goal": "ci",
+                     *       "dismissed": false,
+                     *       "welcome": false,
+                     *       "steps": {
+                     *         "cardVerifiedAt": null,
+                     *         "firstSandboxAt": null,
+                     *         "firstCiJobAt": null,
+                     *         "firstVmAt": null,
+                     *         "firstApiKeyCallAt": null
+                     *       },
+                     *       "updatedAt": "2026-12-22T08:29:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getOrg: {
         parameters: {
             query?: never;
@@ -10587,7 +11444,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10692,7 +11549,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10803,7 +11660,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10838,7 +11695,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10938,7 +11795,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10996,7 +11853,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11083,7 +11940,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11118,7 +11975,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11245,7 +12102,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11333,7 +12190,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11494,7 +12351,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11582,10 +12439,8 @@ export interface operations {
             query?: {
                 /** @description Filter, comma-separated. Killed sandboxes are kept 7 days and returned only when asked. */
                 status?: string;
-                /** @description Metadata filter, sent as `metadata[key]=value`. */
-                metadata?: {
-                    [key: string]: string;
-                };
+                /** @description Metadata filter as URL-encoded `key=value` pairs joined by `&`, for example `metadata=team%3Dweb%26env%3Dprod`. A sandbox must match every pair. */
+                metadata?: string;
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
                 /** @description Opaque cursor from the previous page's `nextCursor`. */
@@ -11661,7 +12516,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11766,6 +12621,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
@@ -11979,7 +12835,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12014,7 +12870,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12110,7 +12966,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12174,6 +13030,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     readSandboxFile: {
@@ -12209,6 +13066,7 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     writeSandboxFile: {
@@ -12219,7 +13077,7 @@ export interface operations {
             };
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12253,6 +13111,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteSandboxFile: {
@@ -12263,7 +13122,7 @@ export interface operations {
             };
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12291,6 +13150,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listSandboxFiles: {
@@ -12351,6 +13211,7 @@ export interface operations {
             409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getSandboxLogs: {
@@ -12465,7 +13326,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12478,6 +13339,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Already paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sandbox"];
+                };
+            };
             /** @description Success. */
             202: {
                 headers: {
@@ -12578,6 +13448,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     resumeSandbox: {
@@ -12585,7 +13456,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12596,7 +13467,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 /**
                  * @example {
@@ -12675,7 +13546,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12719,6 +13590,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listSshKeys: {
@@ -12762,7 +13634,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12819,7 +13691,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12889,7 +13761,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12944,7 +13816,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12979,7 +13851,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13562,7 +14434,7 @@ export interface operations {
             };
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13660,7 +14532,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13812,7 +14684,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13931,7 +14803,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14101,7 +14973,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14199,7 +15071,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14297,7 +15169,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14554,7 +15426,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14612,7 +15484,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14649,7 +15521,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14798,7 +15670,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14883,7 +15755,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -14932,7 +15804,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15031,7 +15903,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15143,7 +16015,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15307,7 +16179,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15436,7 +16308,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15499,7 +16371,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15536,7 +16408,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15672,7 +16544,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15702,6 +16574,45 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    confirmLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    product: "WINDOWS";
+                    wordingVersion: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        product: string;
+                        wordingVersion: string;
+                        /** Format: date-time */
+                        confirmedAt: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
@@ -15831,7 +16742,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -15860,6 +16771,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
@@ -15903,7 +16815,7 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
                  * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -16050,6 +16962,295 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SsoConnection"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "level": "new",
+                     *       "limits": [
+                     *         {
+                     *           "key": "vms.count",
+                     *           "value": 3,
+                     *           "used": 2,
+                     *           "source": "level"
+                     *         },
+                     *         {
+                     *           "key": "vms.vcpu",
+                     *           "value": 8,
+                     *           "used": 4,
+                     *           "source": "level"
+                     *         },
+                     *         {
+                     *           "key": "vms.memoryGib",
+                     *           "value": 32,
+                     *           "used": 8,
+                     *           "source": "level"
+                     *         },
+                     *         {
+                     *           "key": "vms.extraIps",
+                     *           "value": 1,
+                     *           "used": 0,
+                     *           "source": "level"
+                     *         },
+                     *         {
+                     *           "key": "sandboxes.concurrent",
+                     *           "value": 20,
+                     *           "used": 3,
+                     *           "source": "plan"
+                     *         },
+                     *         {
+                     *           "key": "sandboxes.vcpu",
+                     *           "value": 32,
+                     *           "used": 6,
+                     *           "source": "plan"
+                     *         },
+                     *         {
+                     *           "key": "ci.maxPaygRunners",
+                     *           "value": 20,
+                     *           "used": 0,
+                     *           "source": "plan"
+                     *         },
+                     *         {
+                     *           "key": "ci.vcpu",
+                     *           "value": 32,
+                     *           "used": 0,
+                     *           "source": "plan"
+                     *         }
+                     *       ],
+                     *       "next": {
+                     *         "level": "verified",
+                     *         "needs": [
+                     *           {
+                     *             "code": "card_or_wait",
+                     *             "have": "2",
+                     *             "need": "7"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "raise": "automatic_or_request",
+                     *       "payments": {
+                     *         "tier": 0,
+                     *         "maxPayment": {
+                     *           "currency": "USD",
+                     *           "amountMinor": "25000"
+                     *         },
+                     *         "maxPerDay": {
+                     *           "currency": "USD",
+                     *           "amountMinor": "50000"
+                     *         },
+                     *         "maxPerHour": {
+                     *           "currency": "USD",
+                     *           "amount": "5"
+                     *         },
+                     *         "next": {
+                     *           "tier": 1,
+                     *           "needs": [
+                     *             {
+                     *               "code": "days_since_payment",
+                     *               "have": "2",
+                     *               "need": "7"
+                     *             }
+                     *           ]
+                     *         }
+                     *       },
+                     *       "outboundMail": {
+                     *         "organization": false,
+                     *         "vmIds": []
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AccountLimits"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLimitRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "limreq_1",
+                     *           "kind": "limit",
+                     *           "key": "vms.count",
+                     *           "vmId": null,
+                     *           "currentValue": 3,
+                     *           "requestedValue": 6,
+                     *           "approvedValue": 4,
+                     *           "reason": "Load test before our launch.",
+                     *           "status": "partial",
+                     *           "decisionNote": "Four now, write again after the test.",
+                     *           "createdAt": "2026-12-20T09:00:00Z",
+                     *           "decidedAt": "2026-12-20T11:30:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["LimitRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createLimitRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getIdentityCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "required": false,
+                     *       "check": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["IdentityCheckStatus"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startIdentityCheck: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    part: "person" | "company";
+                    /** @enum {string} */
+                    language?: "en" | "pt";
+                };
+            };
+        };
+        responses: {
+            /** @description The unfinished session, opened again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
+                };
+            };
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];

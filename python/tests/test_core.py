@@ -110,7 +110,7 @@ class TestIdempotency:
         c, seen = client(r(201, OK_SB))
         c.sandboxes.create(idempotency_key="mine")
         assert seen[0].headers["idempotency-key"] == "mine"
-        for bad in ("", "x" * 201):
+        for bad in ("", "x" * 256):
             with pytest.raises(ConfigurationError):
                 c.sandboxes.create(idempotency_key=bad)
         assert len(seen) == 1
@@ -152,6 +152,18 @@ class TestRetries:
         c, seen = client(httpx.ConnectError("x"), err(503, "maintenance", **{"retry-after": "0"}), r(200, EXEC_OK))
         assert c.sandboxes.exec("s", "ls", idempotency_key="k")["stdout"] == "ok"
         assert len(seen) == 3
+
+    @pytest.mark.parametrize("status", [500, 502, 504])
+    def test_keyed_write_not_repeated_after_replayed_5xx(self, status: int) -> None:
+        c, seen = client(err(status, "internal_error"), r(201, OK_SB))
+        with pytest.raises(ServerError):
+            c.sandboxes.create()
+        assert len(seen) == 1
+
+    def test_keyed_write_retried_after_network_error_with_same_key(self) -> None:
+        c, seen = client(httpx.ConnectError("x"), r(201, OK_SB))
+        c.sandboxes.create()
+        assert len(seen) == 2 and len({s.headers["idempotency-key"] for s in seen}) == 1
 
     def test_get_retried_on_5xx_and_network(self) -> None:
         c, seen = client(httpx.ConnectError("x"), err(502, "internal_error"), r(200, OK_SB))
@@ -289,12 +301,19 @@ class TestSecrets:
 
 
 class TestRequests:
-    def test_ids_are_percent_encoded_and_metadata_filter_is_dotted(self) -> None:
+    def test_resume_sends_no_body_unless_a_timeout_is_given(self) -> None:
+        c, seen = client(r(200, OK_SB))
+        c.sandboxes.resume("s")
+        c.sandboxes.resume("s", timeout_seconds=30)
+        assert seen[0].content == b"" and "content-type" not in seen[0].headers
+        assert json.loads(seen[1].content) == {"timeoutSeconds": 30}
+
+    def test_ids_are_percent_encoded_and_metadata_filter_is_one_string(self) -> None:
         c, seen = client(r(200, {"data": [], "nextCursor": None}))
         c.sandboxes.get("a/b c")
-        c.sandboxes.list(metadata={"team": "x y"}, limit=2)
+        c.sandboxes.list(metadata={"team": "x y", "e&v": "a=b"}, limit=2)
         assert seen[0].url.raw_path.decode() == "/v1/sandboxes/a%2Fb%20c"
-        assert seen[1].url.params["metadata.team"] == "x y"
+        assert seen[1].url.params["metadata"] == "team=x%20y&e%26v=a%3Db"
 
     def test_bytes_round_trip(self) -> None:
         c, seen = client(httpx.Response(204))
@@ -390,3 +409,12 @@ class TestAsync:
 def test_helpers_are_importable() -> None:
     assert isinstance(vmarea.new_idempotency_key(), str)
     _: Callable[..., Any] = vmarea.VMArea
+
+
+def test_version_matches_pyproject() -> None:
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+    match = re.search(r'^version = "(.+)"$', text, re.M)
+    assert match and match.group(1) == vmarea.__version__

@@ -33,7 +33,7 @@ print(client.sandboxes.exec(sandbox["id"], "echo hello")["stdout"])
 client.sandboxes.kill(sandbox["id"])
 ```
 
-Both packages: typed errors with `code`, `status` and `requestId`; retries only when repeating a call is safe (reads, `rate_limited`, and writes that carry an `Idempotency-Key`); timeouts and cancellation; no secrets in logs or errors; pagination helpers. The README of each package lists the details, and every example in them is run against the real API code by `integration/readme-check.mjs` and `integration/readme_check.py`.
+Both packages: typed errors with `code`, `status` and `requestId`; retries only when repeating a call is safe (reads, `rate_limited`, `503`, and network errors on writes that carry an `Idempotency-Key`, reused on every attempt); timeouts and cancellation; no secrets in logs or errors; pagination helpers. The README of each package lists the details, and every example in them is run against the real API code by `integration/readme-check.mjs` and `integration/readme_check.py`.
 
 ## Works with the E2B SDK
 
@@ -50,4 +50,16 @@ cd python && pip install -e ".[dev]" && ruff check . && mypy src && pytest --ign
 
 `scripts/sync-spec.sh` copies the OpenAPI file and error catalogue from the control-plane repository and regenerates the types. `scripts/sync-spec.sh --check` fails when the pinned copy or the generated types drift; CI runs it. Python types and the async client are generated too (`python/scripts/gen_types.py --check`, `gen_async.py --check`).
 
-Integration tests start the real control-plane code with throwaway Postgres and Redis (Docker, and a control-plane checkout next to this repository): `integration/run.sh pnpm --filter @vmarea/sdk test:integration`. They are not part of CI.
+Integration tests run against real control-plane code and need a `control-plane` checkout next to this repository and Docker:
+
+```sh
+integration/browser-stack.sh pnpm --filter @vmarea/sdk exec vitest run test/stack.integration.test.ts   # the control-plane browser stack, ports 4810-4813
+integration/browser-stack.sh bash -c 'cd python && pytest tests/test_stack.py'
+integration/run.sh pnpm --filter @vmarea/sdk test:integration   # a custom harness with fault injection (rate limits, 503s, slow creates)
+```
+
+Both scripts start the API, run your command and stop everything afterwards. They are not part of CI.
+
+## Releasing
+
+Push a tag `vX.Y.Z` that equals the version in `packages/typescript/package.json` and `python/pyproject.toml`. `.github/workflows/release.yml` tests, builds and publishes both packages with trusted publishing; no token is stored. Publish `@vmarea/sdk` before `@vmarea/mcp`, which depends on it.
