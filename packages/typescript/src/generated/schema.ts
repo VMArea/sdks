@@ -337,8 +337,8 @@ export interface paths {
         get: operations["getClosurePreview"];
         put?: never;
         /**
-         * Close the account and refund the balance
-         * @description Needs a recent step-up (403 `step_up_required`). Card payments are refunded to the card; crypto and older payments are refunded manually. Errors: 409 `closure_blocked` with `details.blockers`.
+         * Close the account
+         * @description Needs a recent step-up (403 `step_up_required`). Credit grants are forfeited. Business customers forfeit the remaining purchased balance; consumers get it refunded to the original payment method where possible, otherwise by manual transfer. Errors: 409 `closure_blocked` with `details.blockers`.
          *
          *     **Auth:** dashboard session only.
          *
@@ -999,7 +999,7 @@ export interface paths {
         put?: never;
         /**
          * Add funds
-         * @description Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
+         * @description Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required`, 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
          *
          *     **Auth:** dashboard session only.
          *
@@ -3260,6 +3260,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/legal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current legal documents and my acceptances
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Lists the current Terms, Privacy and other documents, the version this user accepted and whether a new version must be accepted before it takes effect.
+         */
+        get: operations["getLegalStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/legal/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a legal document version
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Records acceptance with IP, user agent and country. Accepting a version that is not current returns 409 `legal_version_not_current`.
+         */
+        post: operations["acceptLegalDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get marketing and analytics consent
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Consent is off until the user opts in.
+         */
+        get: operations["getConsents"];
+        /**
+         * Change marketing and analytics consent
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Each change appends a consent record. Withdrawing marketing consent also adds a marketing-scope email suppression.
+         */
+        put: operations["putConsents"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One-click unsubscribe from marketing email
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Auth:** none. Target of the List-Unsubscribe-Post header and the email footer link. The token is a signed, single-purpose value from the email. Always answers 204 so it cannot be used to test addresses.
+         */
+        post: operations["unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cancellation (withdrawal) requests
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. UK and EEA consumers can cancel within 14 days of a top-up unless they consented to immediate supply. Business accounts get 403 `withdrawal_not_available`.
+         */
+        get: operations["listWithdrawals"];
+        put?: never;
+        /**
+         * Cancel a contract or top-up (withdrawal button)
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff.
+         */
+        post: operations["createWithdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/data-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my data requests
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Export, erasure and other data-protection requests for the signed-in user.
+         */
+        get: operations["listDataRequests"];
+        put?: never;
+        /**
+         * Request a data export or erasure
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Answered within one month. Erasure of an org owner with an open balance or invoices is held until closure (D-263). Repeat requests while one is open return 409 `data_request_open`.
+         */
+        post: operations["createDataRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/enterprise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the organization plan tier and Enterprise terms
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Standard organizations get `planTier: STANDARD` and nulls.
+         */
+        get: operations["getEnterprisePlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List SSO connections
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`. Enterprise only (403 `enterprise_required`).
+         */
+        get: operations["listSsoConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/sso/setup-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a link to the SSO or directory setup portal
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`. Returns a short-lived link to the hosted setup portal. `directorySync` needs the SCIM add-on.
+         */
+        post: operations["createSsoSetupLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/sso/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Enforce or relax SSO for the verified domains
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`. With `enforced: true`, members on the domains can only sign in through SSO. The caller must be able to sign in through SSO first (409 `sso_not_verified`).
+         */
+        patch: operations["updateSsoConnection"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3511,6 +3723,13 @@ export interface components {
             refundToCard: components["schemas"]["MoneyMinor"];
             refundManual: components["schemas"]["MoneyMinor"];
             grantsForfeited: components["schemas"]["MoneyMinor"];
+            /** @description Purchased balance that is forfeited on closure. Business customers only; zero for consumers. */
+            balanceForfeited: components["schemas"]["MoneyMinor"];
+            /**
+             * @description Business customers forfeit purchased balance on closure; consumers get it refunded (`refundable`, split into `refundToCard` and `refundManual`).
+             * @enum {string}
+             */
+            customerType: "business" | "consumer";
             /** @enum {string} */
             state: "NONE" | "CLOSING" | "CLOSED";
         };
@@ -3690,7 +3909,7 @@ export interface components {
             /** @description Opaque identifier. */
             id: string;
             /** @enum {string} */
-            kind: "TOPUP" | "USAGE" | "RECURRING_CHARGE" | "PLAN_FEE" | "TRIAL_GRANT" | "GRANT_EXPIRY" | "ADMIN_CREDIT" | "ADMIN_ADJUST" | "WRITE_OFF" | "REFUND_RESERVE" | "REFUND_SETTLE" | "REFUND_FAIL" | "DISPUTE_OPEN" | "DISPUTE_WON" | "DISPUTE_LOST" | "MIGRATION_OPENING";
+            kind: "TOPUP" | "USAGE" | "RECURRING_CHARGE" | "PLAN_FEE" | "TRIAL_GRANT" | "GRANT_EXPIRY" | "ADMIN_CREDIT" | "ADMIN_ADJUST" | "WRITE_OFF" | "REFUND_RESERVE" | "REFUND_SETTLE" | "REFUND_FAIL" | "DISPUTE_OPEN" | "DISPUTE_WON" | "DISPUTE_LOST" | "MIGRATION_OPENING" | "BALANCE_FORFEIT";
             /** Format: date-time */
             occurredAt: string;
             description: string;
@@ -4270,6 +4489,103 @@ export interface components {
             /** @description Integer number of bytes, as a string. */
             sizeBytes?: string | null;
             accruedCost: components["schemas"]["MoneyDecimal"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LegalAcceptance: {
+            id: string;
+            /** @enum {string} */
+            kind: "TERMS" | "PRIVACY" | "AUP" | "DPA" | "ENTERPRISE_MSA" | "CI_BETA_TERMS";
+            version: string;
+            /** @enum {string} */
+            method: "SIGNUP_CHECKBOX" | "CLICKWRAP_UPDATE" | "CHECKOUT" | "ENTERPRISE_CONTRACT" | "MIGRATION";
+            /** Format: date-time */
+            acceptedAt: string;
+        };
+        LegalStatus: {
+            current: {
+                kind: string;
+                version: string;
+                url: string;
+                /** Format: date-time */
+                effectiveAt: string;
+                acceptedVersion: string | null;
+                mustAccept: boolean;
+            }[];
+            acceptances: components["schemas"]["LegalAcceptance"][];
+        };
+        /** @description Current consent; unticked (false) by default. History is kept server-side. */
+        ConsentState: {
+            marketingEmail: boolean;
+            productAnalytics: boolean;
+            /** Format: date-time */
+            updatedAt: string | null;
+            wordingVersion: string | null;
+        };
+        Withdrawal: {
+            id: string;
+            paymentId: string | null;
+            /** @enum {string} */
+            status: "RECEIVED" | "ACKNOWLEDGED" | "REFUND_PENDING" | "COMPLETED" | "REJECTED";
+            withinWindow: boolean;
+            consumed: components["schemas"]["MoneyMinor"] | null;
+            refundable: components["schemas"]["MoneyMinor"] | null;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            ackEmailSentAt: string | null;
+            rejectionReason: string | null;
+        };
+        DataRequest: {
+            id: string;
+            /** @enum {string} */
+            kind: "EXPORT" | "ERASURE" | "RECTIFICATION" | "RESTRICTION" | "OBJECTION";
+            /** @enum {string} */
+            status: "RECEIVED" | "VERIFYING" | "IN_PROGRESS" | "EXTENDED" | "COMPLETED" | "REJECTED";
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            dueAt: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            downloadUrl: string | null;
+            /** Format: date-time */
+            downloadExpiresAt: string | null;
+        };
+        EnterprisePlan: {
+            /** @enum {string} */
+            planTier: "STANDARD" | "ENTERPRISE";
+            /** @enum {string|null} */
+            status: "PROSPECT" | "ACTIVE" | "SUSPENDED" | "ENDED" | null;
+            minimumMonthlyCommit: components["schemas"]["MoneyMinor"] | null;
+            /** @enum {string} */
+            invoiceTerms: "PREPAID" | "NET_15" | "NET_30";
+            annualPrepay: boolean;
+            discountPercent: string;
+            scimAddOn: boolean;
+            dedicatedEgressIps: {
+                scope: string;
+                address: string;
+                /** Format: date-time */
+                assignedAt: string;
+            }[];
+            currentPeriod: {
+                /** Format: date-time */
+                periodStart: string;
+                /** Format: date-time */
+                periodEnd: string;
+                commit: components["schemas"]["MoneyMinor"];
+                usage: components["schemas"]["MoneyMinor"];
+            } | null;
+        };
+        SsoConnection: {
+            id: string;
+            /** @enum {string} */
+            state: "DRAFT" | "ACTIVE" | "INACTIVE";
+            connectionType: string | null;
+            domains: string[];
+            enforced: boolean;
+            directorySync: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -5555,6 +5871,8 @@ export interface operations {
                     amountMinor: string;
                     /** @description Opaque identifier. */
                     paymentMethodId: string;
+                    /** @description Version of the charge-authorisation wording the user saw. Lanes 2026-12-22 contract; the server returns 422 `consent_required` when it is missing and `enabled` is true or the amounts change. */
+                    consentWordingVersion?: string;
                     /** @description Positive integer amount in minor units (cents/pence), as a string. */
                     monthlyMaxMinor?: string | null;
                 };
@@ -5656,20 +5974,25 @@ export interface operations {
                      *       ],
                      *       "refundable": {
                      *         "currency": "USD",
-                     *         "amountMinor": "3881"
+                     *         "amountMinor": "0"
                      *       },
                      *       "refundToCard": {
                      *         "currency": "USD",
-                     *         "amountMinor": "2500"
+                     *         "amountMinor": "0"
                      *       },
                      *       "refundManual": {
                      *         "currency": "USD",
-                     *         "amountMinor": "1381"
+                     *         "amountMinor": "0"
                      *       },
                      *       "grantsForfeited": {
                      *         "currency": "USD",
                      *         "amountMinor": "332"
                      *       },
+                     *       "balanceForfeited": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "3881"
+                     *       },
+                     *       "customerType": "business",
                      *       "state": "NONE"
                      *     }
                      */
@@ -5723,6 +6046,11 @@ export interface operations {
                      *         "currency": "USD",
                      *         "amountMinor": "332"
                      *       },
+                     *       "balanceForfeited": {
+                     *         "currency": "USD",
+                     *         "amountMinor": "0"
+                     *       },
+                     *       "customerType": "consumer",
                      *       "state": "CLOSING"
                      *     }
                      */
@@ -7609,6 +7937,7 @@ export interface operations {
                  * @example {
                  *       "amountMinor": "2500",
                  *       "method": "card",
+                 *       "immediateSupplyConsent": true,
                  *       "uiMode": "embedded",
                  *       "returnUrl": "https://app.vmarea.com/billing?topup=done"
                  *     }
@@ -7625,6 +7954,11 @@ export interface operations {
                     uiMode?: "embedded" | "redirect";
                     /** Format: uri */
                     returnUrl?: string;
+                    /**
+                     * @description The buyer asks for the credit to be supplied at once and acknowledges that this ends the 14-day cancellation right. Must be `true`; the time of consent is stored on the payment.
+                     * @constant
+                     */
+                    immediateSupplyConsent: true;
                 };
             };
         };
@@ -15304,6 +15638,425 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLegalStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    acceptLegalDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: string;
+                    version: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalAcceptance"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getConsents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putConsents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    marketingEmail?: boolean;
+                    productAnalytics?: boolean;
+                    wordingVersion: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listWithdrawals: {
+        parameters: {
+            query?: {
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from the previous page's `nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Withdrawal"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    paymentId: string | null;
+                    statement?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Withdrawal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listDataRequests: {
+        parameters: {
+            query?: {
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from the previous page's `nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DataRequest"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createDataRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress`.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "EXPORT" | "ERASURE" | "RECTIFICATION" | "RESTRICTION" | "OBJECTION";
+                    details?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEnterprisePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterprisePlan"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSsoConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnection"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createSsoSetupLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    intent: "sso" | "directory_sync" | "domain_verification";
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateSsoConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enforced: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnection"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };

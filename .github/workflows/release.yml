@@ -1,0 +1,43 @@
+# Publishes to npm and PyPI with trusted publishing (OIDC): no tokens are stored. Runs on a version tag.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, registry-url: "https://registry.npmjs.org" }
+      - name: Tag must match the package version
+        run: test "v$(node -p "require('./packages/typescript/package.json').version")" = "$GITHUB_REF_NAME"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm lint && pnpm test
+      - run: bash scripts/sync-spec.sh --check
+      - run: bash scripts/pack-check.sh
+      - run: npm publish --access public --provenance
+        working-directory: packages/typescript
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Tag must match the package version
+        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' python/pyproject.toml)" = "$GITHUB_REF_NAME"
+      - run: pip install build twine && python -m build && twine check dist/*
+        working-directory: python
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: { packages-dir: python/dist }

@@ -83,6 +83,7 @@ Rules:
 | 422 | `image_unavailable` | Image unknown, retired or not built for the location. | No |
 | 422 | `downgrade_not_supported` | Server resize must go to a larger plan. | No |
 | 422 | `confirmation_required` | Missing confirmation field (`confirmHostname`, `confirmRestart`, `acceptWindowsByol`, `confirmName`). | After confirming |
+| 422 | `consent_required` | Top-up without `immediateSupplyConsent: true` (consent to immediate supply and acknowledgement that the 14-day cancellation right ends). | After consenting |
 | 422 | `github_personal_account` | CI beta supports GitHub organizations only. | No |
 | 429 | `rate_limited` | Request rate limit. | Yes, `Retry-After` |
 | 429 | `concurrency_limit_reached` | Too many running sandboxes or CI runners for the plan. `details.limit`. | After others stop |

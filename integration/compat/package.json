@@ -1,0 +1,7 @@
+{
+  "name": "vmarea-compat-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test js.test.mjs" },
+  "dependencies": { "e2b": "^2.68.0" }
+}

@@ -1,19 +1,26 @@
-"""vmarea: Python client for the VMArea API."""
-from ._core import new_idempotency_key
-from .client import AsyncVMArea, VMArea
+"""vmarea: Python client for the VMArea API (sandboxes, Cloud VMs, CI and billing), sync and async."""
+from ._core import DEFAULT_BASE_URL, VERSION, new_idempotency_key
+from .async_client import AsyncVMArea
+from .client import VMArea
 from .errors import (
+    APIConnectionError,
+    APIError,
+    APITimeoutError,
     AuthenticationError,
+    ConfigurationError,
     ConflictError,
     NotFoundError,
     PaymentRequiredError,
-    PermissionError,
+    PermissionDeniedError,
     RateLimitError,
     ServerError,
     ValidationError,
     VMAreaError,
 )
 
+__version__ = VERSION
 __all__ = [
-    "VMArea", "AsyncVMArea", "new_idempotency_key", "VMAreaError", "ValidationError", "AuthenticationError",
-    "PaymentRequiredError", "PermissionError", "NotFoundError", "ConflictError", "RateLimitError", "ServerError",
+    "VMArea", "AsyncVMArea", "new_idempotency_key", "DEFAULT_BASE_URL", "__version__",
+    "VMAreaError", "ConfigurationError", "APIConnectionError", "APITimeoutError", "APIError", "ValidationError", "AuthenticationError",
+    "PaymentRequiredError", "PermissionDeniedError", "NotFoundError", "ConflictError", "RateLimitError", "ServerError",
 ]

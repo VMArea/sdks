@@ -9,53 +9,45 @@ Official clients for the VMArea API (`https://api.vmarea.com/v1`): sandboxes, CI
 
 Create an API key in the dashboard and export it as `VMAREA_API_KEY`. Keys carry scopes (for example `sandboxes:write`, `vms:read`, `billing:read`).
 
-## Quickstart (TypeScript)
+## Quickstart
+
+TypeScript (see `packages/typescript/README.md`):
 
 ```ts
-import { VMArea, VMAreaError } from "@vmarea/sdk";
+import { VMArea } from "@vmarea/sdk";
 
 const vmarea = new VMArea(); // reads VMAREA_API_KEY
-
-const sb = await vmarea.sandboxes.create({ template: "python", timeoutSeconds: 300 });
-const run = await vmarea.sandboxes.exec(sb.id, { cmd: "python -c 'print(2+2)'" });
-console.log(run.stdout);
-console.log(vmarea.sandboxes.previewUrl(sb, 8000));
-await vmarea.sandboxes.kill(sb.id);
-
-for await (const vm of vmarea.vms.iter()) console.log(vm.name, vm.status);
-console.log((await vmarea.billing.account()).available);
+const sandbox = await vmarea.sandboxes.create({ template: "base", timeoutSeconds: 300 });
+console.log((await vmarea.sandboxes.exec(sandbox.id, { cmd: "echo hello" })).stdout);
+await vmarea.sandboxes.kill(sandbox.id);
 ```
 
-## Quickstart (Python)
+Python (see `python/README.md`):
 
 ```python
 from vmarea import VMArea
 
 client = VMArea()
-sb = client.sandboxes.create(template="python", timeout_seconds=300)
-print(client.sandboxes.exec(sb["id"], "python -c 'print(2+2)'")["stdout"])
-client.sandboxes.kill(sb["id"])
+sandbox = client.sandboxes.create(template="base", timeout_seconds=300)
+print(client.sandboxes.exec(sandbox["id"], "echo hello")["stdout"])
+client.sandboxes.kill(sandbox["id"])
 ```
 
-Use `AsyncVMArea` with `await` for the async client.
+Both packages: typed errors with `code`, `status` and `requestId`; retries only when repeating a call is safe (reads, `rate_limited`, and writes that carry an `Idempotency-Key`); timeouts and cancellation; no secrets in logs or errors; pagination helpers. The README of each package lists the details, and every example in them is run against the real API code by `integration/readme-check.mjs` and `integration/readme_check.py`.
 
-## Behaviour
+## Works with the E2B SDK
 
-- **Retries:** 429 and 503 are retried with exponential backoff and jitter, honouring `Retry-After` (3 retries by default; configurable or disabled).
-- **Idempotency:** every create and power call sends an `Idempotency-Key`, generated for you or passed as `idempotencyKey` / `idempotency_key`. Reuse a key to safely repeat a request.
-- **Errors:** failures raise typed errors (`RateLimitError`, `PaymentRequiredError`, `ConflictError`, ...) carrying `code`, `status`, `details` and `requestId`. Error codes are an open set; handle unknown codes by status.
-- **Pagination:** `iter()` helpers follow `nextCursor` for you.
-
-## Use your existing E2B SDK
-
-Works with the E2B SDK: set `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key.
+Set `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key. `integration/compat/run.sh` installs the current official JavaScript and Python packages and runs their sandbox flows against the compatible endpoints. Create, connect, list, get, timeout, pause, resume and kill work. Snapshots and template builds are not supported through that endpoint.
 
 ## Development
 
 ```sh
 pnpm install
-pnpm typecheck && pnpm lint && pnpm test && pnpm build   # TypeScript
-cd python && pip install -e ".[dev]" && ruff check . && mypy src && pytest
+pnpm typecheck && pnpm lint && pnpm test && pnpm build      # TypeScript, no network needed
+bash scripts/pack-check.sh                                  # installs the packed tarball into clean ESM, CJS and TS projects
+cd python && pip install -e ".[dev]" && ruff check . && mypy src && pytest --ignore=tests/test_integration.py
 ```
 
-Contract tests run against a Prism mock of `spec/vmarea-api.yaml`. `scripts/sync-spec.sh` copies the pinned spec from the control plane and regenerates the types; `scripts/sync-spec.sh --check` fails on drift (CI runs it).
+`scripts/sync-spec.sh` copies the OpenAPI file and error catalogue from the control-plane repository and regenerates the types. `scripts/sync-spec.sh --check` fails when the pinned copy or the generated types drift; CI runs it. Python types and the async client are generated too (`python/scripts/gen_types.py --check`, `gen_async.py --check`).
+
+Integration tests start the real control-plane code with throwaway Postgres and Redis (Docker, and a control-plane checkout next to this repository): `integration/run.sh pnpm --filter @vmarea/sdk test:integration`. They are not part of CI.

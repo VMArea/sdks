@@ -1,17 +1,22 @@
-# CI for the SDKs: spec drift check, then TypeScript and Python lint, typecheck, test and build.
+# CI for the SDKs: spec drift, TypeScript and Python lint, typecheck, unit and conformance tests, packed-install checks.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   typescript:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: "${{ matrix.node }}", cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
@@ -19,21 +24,27 @@ jobs:
       - run: pnpm build
       - name: Spec drift (pinned checksums and generated types)
         run: bash scripts/sync-spec.sh --check
+      - name: Install the packed tarball into clean ESM, CJS and TypeScript projects
+        run: bash scripts/pack-check.sh
   python:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
     defaults: { run: { working-directory: python } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - uses: pnpm/action-setup@v4
-        with: { package_json_file: package.json }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: pnpm install --frozen-lockfile
-        working-directory: ${{ github.workspace }}
+        with: { python-version: "${{ matrix.python }}" }
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: mypy src
-      - run: pytest
-      - run: pip install build && python -m build
+      - run: pytest --ignore=tests/test_integration.py
+      - name: Generated files match their sources
+        run: python scripts/gen_types.py --check && python scripts/gen_async.py --check
+      - name: Build, check and install the wheel in a clean environment
+        run: |
+          python -m build
+          twine check dist/*
+          python -m venv /tmp/clean && /tmp/clean/bin/pip install dist/*.whl
+          /tmp/clean/bin/python -c "import vmarea; print(vmarea.__version__)"

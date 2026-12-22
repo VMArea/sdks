@@ -1,7 +1,10 @@
-node_modules
 dist
-__pycache__
-.venv
 *.egg-info
+.mypy_cache
+node_modules
+__pycache__
 .pytest_cache
 .ruff_cache
+*.tgz
+.tmp
+.venv

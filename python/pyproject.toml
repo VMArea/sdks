@@ -5,31 +5,55 @@ build-backend = "hatchling.build"
 [project]
 name = "vmarea"
 version = "0.1.0"
-description = "Python SDK for the VMArea API: sandboxes, CI, servers and billing."
+description = "Python SDK for the VMArea API: sandboxes, Cloud VMs, CI and billing. Sync and async."
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.9"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
 dependencies = ["httpx>=0.27,<1"]
+keywords = ["vmarea", "sandbox", "sdk", "api"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://vmarea.com/docs"
+Repository = "https://github.com/vmarea/sdks"
+Issues = "https://vmarea.com/support"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6", "mypy>=1.11"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6", "mypy>=1.11", "pyyaml>=6", "jsonschema>=4.21", "build>=1.2", "twine>=5"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vmarea"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/vmarea", "tests", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["integration: needs the real-API harness (VMAREA_TEST_ENV or a control-plane checkout)"]
 
 [tool.ruff]
-line-length = 140
-target-version = "py39"
+line-length = 210
+target-version = "py310"
+extend-exclude = ["src/vmarea/types.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E701", "UP006", "UP007", "UP035", "UP045"]
 
 [tool.mypy]
 strict = true
 warn_return_any = false
-
-[tool.ruff.lint]
-select = ["E", "F", "I"]
-ignore = ["E701"]
+python_version = "3.10"
