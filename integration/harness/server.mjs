@@ -107,7 +107,7 @@ const app = await buildApp(deps, [authModule, orgsModule, apikeysModule, billing
 
 await prisma.region.upsert({ where: { code: 'eu-central' }, update: {}, create: { code: 'eu-central', name: 'Europe (Central)', countryCode: 'DE' } });
 await prisma.sandboxCell.create({ data: { id: 'fra1', regionCode: 'eu-central', hostClass: 'zen4', sandboxDomain: 'vmarea.app', engineApiUrl: 'http://10.0.0.1', engineAdminSecretRef: 'ref' } });
-await prisma.sandboxTemplate.create({ data: { id: 'tpl_base', scope: 'PUBLIC', name: 'base', defaultVcpu: 2, defaultMemoryMib: 4096, maxVcpu: 16, maxMemoryMib: 32768, builds: { create: { cellId: 'fra1', hostClass: 'zen4', engineTemplateId: 'eng-base', engineBuildId: 'b1', status: 'READY', current: true } } } });
+await prisma.sandboxTemplate.create({ data: { id: 'tpl_base', scope: 'PUBLIC', name: 'base', defaultVcpu: 2, defaultMemoryMib: 4096, maxVcpu: 16, maxMemoryMib: 32768, builds: { create: { cellId: 'fra1', hostClass: 'zen4', minMemoryMib: 512, maxMemoryMib: 32768, maxVcpu: 16, diskMib: 20480, planDiskMib: 20480, engineTemplateId: 'eng-base', engineBuildId: 'b1', status: 'READY', current: true } } } });
 await seedVmPlans(prisma);
 await (await imp('scripts/lib/seed-prices.ts')).seedPrices(prisma);
 const loc = await prisma.location.create({ data: { id: 'loc_fra', code: 'fra', regionCode: 'eu-central', name: 'Frankfurt', countryCode: 'DE' } });

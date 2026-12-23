@@ -62,4 +62,4 @@ Both scripts start the API, run your command and stop everything afterwards. The
 
 ## Releasing
 
-Push a tag `vX.Y.Z` that equals the version in `packages/typescript/package.json` and `python/pyproject.toml`. `.github/workflows/release.yml` tests, builds and publishes both packages with trusted publishing; no token is stored. Publish `@vmarea/sdk` before `@vmarea/mcp`, which depends on it.
+Push a tag `vX.Y.Z` that equals the version in `packages/typescript/package.json` and `python/pyproject.toml`. `.github/workflows/release.yml` tests, builds and publishes both packages with trusted publishing; no token is stored. Publish `@vmarea/sdk` before `@vmarea/mcp`, which depends on it. Before the first tag, create `@vmarea/sdk` once by hand (npm only accepts a trusted publisher for an existing package), allow `npm publish` for `release.yml` and the `npm` environment, and add a pending publisher for `vmarea` on PyPI with the `pypi` environment.
