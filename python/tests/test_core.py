@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Union
 
 import httpx
@@ -418,3 +421,128 @@ def test_version_matches_pyproject() -> None:
     text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
     match = re.search(r'^version = "(.+)"$', text, re.M)
     assert match and match.group(1) == vmarea.__version__
+
+
+class MockServer:
+    """Like the API: one sandbox per Idempotency-Key; the first create answers only after `slow` seconds."""
+
+    def __init__(self, slow: float) -> None:
+        self.keys: list[str] = []
+        self.made: dict[str, str] = {}
+        running: set[str] = set()
+        lock = threading.Lock()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def reply(self, status: int, body: Any, **headers: str) -> None:
+                data = json.dumps(body).encode()
+                try:
+                    self.send_response(status)
+                    for name, value in {"content-type": "application/json", "content-length": str(len(data)), **headers}.items():
+                        self.send_header(name, value)
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:
+                    pass
+
+            def do_POST(self) -> None:
+                self.rfile.read(int(self.headers.get("content-length") or 0))
+                key = self.headers["idempotency-key"]
+                with lock:
+                    outer.keys.append(key)
+                    first = len(outer.keys) == 1
+                    done, busy = outer.made.get(key), key in running
+                    if not done and not busy:
+                        running.add(key)
+                if done:
+                    return self.reply(201, {"id": done})
+                if busy:
+                    return self.reply(409, {"error": {"code": "idempotency_in_progress", "message": "x"}}, **{"retry-after": "1"})
+                if first:
+                    time.sleep(slow)
+                with lock:
+                    outer.made[key] = f"sbx{len(outer.made) + 1}"
+                    running.discard(key)
+                self.reply(201, {"id": outer.made[key]})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class TestAgainstMockServer:
+    def test_timed_out_create_is_retried_with_the_same_key_and_makes_one_sandbox(self) -> None:
+        s = MockServer(0.5)
+        try:
+            with VMArea(KEY, base_url=s.url, timeout=0.3, max_retries=3, retry_base_delay=0.001) as c:
+                assert c.sandboxes.create()["id"] == "sbx1"
+            assert len(s.made) == 1 and len(s.keys) > 1 and len(set(s.keys)) == 1
+        finally:
+            s.close()
+
+    async def test_async_timed_out_create_makes_one_sandbox(self) -> None:
+        s = MockServer(0.5)
+        try:
+            async with AsyncVMArea(KEY, base_url=s.url, timeout=0.3, max_retries=3, retry_base_delay=0.001) as c:
+                assert (await c.sandboxes.create())["id"] == "sbx1"
+            assert len(s.made) == 1 and len(s.keys) > 1 and len(set(s.keys)) == 1
+        finally:
+            s.close()
+
+    def test_separate_calls_never_share_a_key(self) -> None:
+        s = MockServer(0)
+        try:
+            with VMArea(KEY, base_url=s.url) as c:
+                for _ in range(3):
+                    c.sandboxes.create()
+            assert len(set(s.keys)) == 3 and len(s.made) == 3
+        finally:
+            s.close()
+
+
+class TestRetryAfter:
+    def test_sync_waits_as_long_as_the_server_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        waits: list[float] = []
+        monkeypatch.setattr(time, "sleep", waits.append)
+        c, seen = client(err(429, "rate_limited", **{"retry-after": "3"}), r(200, OK_SB))
+        c.sandboxes.get("s")
+        assert waits == [3] and len(seen) == 2
+
+    async def test_async_waits_as_long_as_the_server_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        waits: list[float] = []
+
+        async def record(seconds: float) -> None:
+            waits.append(seconds)
+
+        monkeypatch.setattr(asyncio, "sleep", record)
+        c, seen = TestAsync.make(err(503, "maintenance", **{"retry-after": "3"}), r(200, OK_SB))
+        await c.sandboxes.get("s")
+        await c.aclose()
+        assert waits == [3] and len(seen) == 2
+
+
+class TestLifecycleAndReasons:
+    def test_update_sends_on_timeout_and_auto_resume(self) -> None:
+        c, seen = client(r(200, OK_SB), err(409, "invalid_state"))
+        c.sandboxes.update("s", on_timeout="pause", auto_resume=True)
+        assert seen[0].method == "PATCH" and json.loads(seen[0].content) == {"onTimeout": "pause", "autoResume": True}
+        with pytest.raises(ConflictError):
+            c.sandboxes.update("s", auto_resume=False)
+
+    def test_reason(self) -> None:
+        body = {"error": {"code": "rate_limited", "message": "x", "details": {"reason": "invitations_per_person"}}}
+        c, _ = client(httpx.Response(429, json=body, headers={"retry-after": "3600"}))
+        with pytest.raises(RateLimitError) as e:
+            c.account.org()
+        assert e.value.reason == "invitations_per_person"
+        c2, _ = client(err(404, "not_found"))
+        with pytest.raises(NotFoundError) as e2:
+            c2.account.org()
+        assert e2.value.reason is None

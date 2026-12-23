@@ -57,6 +57,12 @@ class APIError(VMAreaError):
             float(from_details) if isinstance(from_details, (int, float)) and not isinstance(from_details, bool) else None
         )
 
+    @property
+    def reason(self) -> Optional[str]:
+        """`details["reason"]`, when the API says why: for example which limit a 429 `rate_limited` hit."""
+        r = self.details.get("reason")
+        return r if isinstance(r, str) else None
+
     def __repr__(self) -> str:
         return f"{type(self).__name__}(status={self.status}, code={self.code!r}, request_id={self.request_id!r})"
 

@@ -77,6 +77,7 @@ const runtimeAuth = createAuthRuntime({ config, prisma, redis, clock: systemCloc
 registerAuthRuntime({ config, prisma, redis, clock: systemClock }, runtimeAuth);
 
 const runtime = new FakeRuntime(systemClock);
+runtime.agentToken = AGENT_TOKEN;
 const fault = { failures: 0, code: 'CAPACITY_UNAVAILABLE', retryAfterSeconds: 1, delayMs: 0, created: 0 };
 const baseCreate = runtime.create.bind(runtime);
 runtime.create = async (r) => {
@@ -97,7 +98,7 @@ const routedFetch = async (input, init) => {
     const key = new Headers(init?.headers).get('x-api-key') ?? '';
     return Response.json({ sandboxID: url.pathname.split('/').pop(), envdAccessToken: AGENT_TOKEN, key });
   }
-  if (!/^49983-[a-z0-9]+\.vmarea\.app$/.test(url.host)) throw new Error(`unexpected host ${url.host}`);
+  if (!/^49983-[a-z0-9-]+\.vmarea\.app$/.test(url.host)) throw new Error(`unexpected host ${url.host}`);
   return fetch(`${agent.url}${url.pathname}${url.search}`, init);
 };
 
@@ -111,7 +112,7 @@ await prisma.sandboxTemplate.create({ data: { id: 'tpl_base', scope: 'PUBLIC', n
 await seedVmPlans(prisma);
 await (await imp('scripts/lib/seed-prices.ts')).seedPrices(prisma);
 const loc = await prisma.location.create({ data: { id: 'loc_fra', code: 'fra', regionCode: 'eu-central', name: 'Frankfurt', countryCode: 'DE' } });
-const nd = await prisma.node.create({ data: { id: 'node_1', locationId: loc.id, name: 'n1', host: 'h', apiTokenId: 't', apiTokenSecretEnc: 's', dhcpApiUrl: 'u', dhcpApiTokenEnc: 't', storage: 'local', isoStorage: 'iso', backupStorage: 'backup', backupNamespace: 'fra', maxVms: 50, vmidHighWater: 100, reconcileMode: 'enforce', vcpuThreads: 256, ramMib: 1_048_576, diskGib: 50_000, capacityRefreshedAt: new Date(), foreignRamMib: 0, foreignVcpu: 0, foreignDiskGib: 0, foreignAllVisible: true } });
+const nd = await prisma.node.create({ data: { id: 'node_1', locationId: loc.id, name: 'n1', host: 'h', apiTokenId: 't', apiTokenSecretEnc: 's', dhcpApiUrl: 'u', dhcpApiTokenEnc: 't', storage: 'local', isoStorage: 'iso', backupStorage: 'backup', backupNamespace: 'fra', maxVms: 50, vmidHighWater: 100, acceptingNew: true, reservedRamMib: 16_384, reconcileMode: 'enforce', vcpuThreads: 256, ramMib: 1_048_576, diskGib: 50_000, capacityRefreshedAt: new Date(), foreignRamMib: 0, foreignVcpu: 0, foreignDiskGib: 0, foreignAllVisible: true } });
 await prisma.ipPool.create({ data: { id: 'pool_1', nodeId: nd.id, subnet: '203.0.113.0/24', gateway: '203.0.113.1', subnetMask: '255.255.255.0', dns: '1.1.1.1,9.9.9.9', rangeStart: '203.0.113.10', rangeEnd: '203.0.113.60' } });
 await prisma.ipAddress.createMany({ data: Array.from({ length: 40 }, (_, i) => ({ id: `ip_${i}`, poolId: 'pool_1', address: `203.0.113.${10 + i}`, status: 'FREE' })) });
 await prisma.image.create({ data: { id: 'img_ubuntu', key: 'ubuntu-24', slug: 'ubuntu-24-04', name: 'Ubuntu 24.04', version: '24.04', family: 'LINUX', kind: 'OS', sortOrder: 1 } });

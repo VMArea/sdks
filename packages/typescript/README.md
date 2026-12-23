@@ -10,7 +10,7 @@ TypeScript client for the VMArea API: sandboxes, Cloud VMs, CI and billing. No r
 npm install @vmarea/sdk
 ```
 
-Create an API key in the dashboard and export it as `VMAREA_API_KEY`. Keys carry scopes such as `sandboxes:write`, `vms:read` and `billing:read`; a call without the scope fails with `insufficient_scope`.
+Create an API key in the dashboard and export it as `VMAREA_API_KEY`. Keys carry scopes such as `sandboxes:write`, `vms:read` and `billing:read`; a call without the scope fails with `insufficient_scope`. A key never has more rights than its creator has now: after a change of role it loses the scopes the new role does not allow (`insufficient_scope`), and it stops working when the person leaves the organization.
 
 ## Quickstart
 
@@ -36,7 +36,7 @@ await vmarea.sandboxes.kill(sandbox.id);
 |---|---|
 | `create(params)` | Start a sandbox. Billed per second while it runs. |
 | `get(id)`, `list(query)`, `iter(query)` | Read one, one page, or every page. |
-| `update(id, params)`, `setTimeout(id, seconds)` | Change lifetime, metadata or egress rules. |
+| `update(id, params)`, `setTimeout(id, seconds)` | Change lifetime, metadata, egress rules, `onTimeout` or `autoResume`. |
 | `pause(id)`, `resume(id)`, `kill(id)` | Lifecycle. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeoutSeconds`. `kill` deletes the files. |
 | `exec(id, { cmd })` | Run a command and collect its output. |
 | `readFile`, `readText`, `writeFile`, `deleteFile`, `listFiles` | Files, as text or bytes. |
@@ -47,6 +47,8 @@ await vmarea.sandboxes.kill(sandbox.id);
 `templates.list()`, `templates.get(id)` and `templates.delete(id)` cover templates.
 
 Filter a list by metadata with `list({ metadata: { team: "web" } })`; a sandbox must match every pair.
+
+`update(id, { onTimeout: "pause", autoResume: true })` works while the sandbox is running. In any other state a change to either fails with `invalid_state` (409) and nothing in the request is applied.
 
 A command that runs past its own `timeoutSeconds` is stopped and returns `exitCode: 124`; it does not throw.
 
@@ -87,13 +89,13 @@ const { action } = await vmarea.vms.stop(vm.id);
 console.log("stop action", action.id);
 ```
 
-`start`, `restart`, `resize` and `delete(id, name)` follow the same shape; `delete` needs the server's name as confirmation.
+`start`, `restart`, `resize` and `delete(id, name)` follow the same shape; `delete` needs the server's name as confirmation and is final unless the server has the backup add-on.
 
 Money is an object with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never converts it to a number.
 
 ## Errors
 
-Every error extends `VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details`, `requestId` and `retryAfterSeconds`.
+Every error extends `VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details`, `requestId` and `retryAfterSeconds`. `reason` is `details.reason` when the API says why, for example which limit a `429 rate_limited` hit.
 
 ```ts run
 import { APIError, NotFoundError, VMArea } from "@vmarea/sdk";
@@ -139,7 +141,7 @@ The SDK retries only when repeating the call cannot do harm. A call that creates
 await vmarea.sandboxes.create({}, { idempotencyKey: "job-1234" }); // safe to repeat
 ```
 
-The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. The same key with a different body fails with `idempotency_key_reused`. A key is 1 to 255 characters.
+The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. A key belongs to one method and path: the same key with a different body, or on another call, fails with `idempotency_key_reused` (422). A key is 1 to 255 characters.
 
 ```ts
 const vmarea = new VMArea({ retry: { maxRetries: 4, baseDelayMs: 250, maxDelayMs: 10_000 } });

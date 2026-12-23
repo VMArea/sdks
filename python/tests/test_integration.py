@@ -106,7 +106,8 @@ def test_validation_templates_billing_vms(make_client: Any) -> None:
         c.vms.delete(vm_id, "wrong")
     assert wrong.value.code == "confirmation_required"
     c.vms.delete(vm_id, "py-1")
-    assert c.vms.get(vm_id)["lifecycle"] == "RECENTLY_DELETED"
+    with pytest.raises(NotFoundError):
+        c.vms.get(vm_id)
 
 
 def test_unfunded_org_cannot_start(api: Any, make_client: Any) -> None:

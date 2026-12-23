@@ -1,4 +1,6 @@
 // Unit tests for the HTTP core: retries and what is safe to repeat, idempotency keys, timeouts, cancellation, error mapping and secret handling.
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -351,5 +353,85 @@ describe("requests", () => {
   it("builds preview URLs", () => {
     const { client } = make(() => json(200, {}));
     expect(client.sandboxes.previewUrl({ previewUrlTemplate: "https://{port}-sbx1.vmarea.app" }, 8000)).toBe("https://8000-sbx1.vmarea.app");
+  });
+});
+
+describe("retries against a mock server", () => {
+  /** A server that, like the API, creates once per Idempotency-Key, and answers the first create only after `slowMs`. */
+  async function mockServer(slowMs: number) {
+    const keys: string[] = [];
+    const made = new Map<string, string>();
+    const running = new Set<string>();
+    const server = createServer((req, res) => {
+      const key = String(req.headers["idempotency-key"]);
+      const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
+      keys.push(key);
+      if (made.has(key)) return reply(201, { id: made.get(key) });
+      if (running.has(key)) return reply(409, { error: { code: "idempotency_in_progress", message: "x" } }, { "retry-after": "1" });
+      running.add(key);
+      setTimeout(() => {
+        made.set(key, `sbx${made.size + 1}`);
+        running.delete(key);
+        reply(201, { id: made.get(key) });
+      }, keys.length === 1 ? slowMs : 0);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    return { baseUrl, keys, made, close: () => (server.closeAllConnections(), server.close()) };
+  }
+
+  it("a create that times out is retried with the same key and makes one sandbox", async () => {
+    const s = await mockServer(400);
+    const client = new VMArea({ apiKey: KEY, baseUrl: s.baseUrl, timeoutMs: 250, retry: { maxRetries: 3, baseDelayMs: 1 } });
+    const sb = await client.sandboxes.create({});
+    expect(sb.id).toBe("sbx1");
+    expect(s.made.size).toBe(1);
+    expect(s.keys.length).toBeGreaterThan(1);
+    expect(new Set(s.keys).size).toBe(1);
+    s.close();
+  });
+  it("separate calls never share a key, also with one options object", async () => {
+    const s = await mockServer(0);
+    const client = new VMArea({ apiKey: KEY, baseUrl: s.baseUrl });
+    const options = {};
+    await Promise.all([client.sandboxes.create({}, options), client.sandboxes.create({}, options)]);
+    await client.sandboxes.create({}, options);
+    expect(new Set(s.keys).size).toBe(3);
+    expect(s.made.size).toBe(3);
+    s.close();
+  });
+});
+
+describe("Retry-After", () => {
+  it("waits as long as the server asks before the next attempt", async () => {
+    vi.useFakeTimers();
+    try {
+      const { rec, client } = make((_r, n) => (n === 1 ? apiError(429, "rate_limited", "slow", { "retry-after": "3" }) : json(200, SB)), { retry: { maxRetries: 1, baseDelayMs: 1 } });
+      const pending = client.sandboxes.get("s");
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(rec.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(rec.calls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("lifecycle and reasons", () => {
+  it("sends onTimeout and autoResume, and reports invalid_state on a sandbox that is not running", async () => {
+    const { rec, client } = make((_r, n) => (n === 1 ? json(200, SB) : apiError(409, "invalid_state", "x", {}, { state: "paused" })));
+    await client.sandboxes.update("s", { onTimeout: "pause", autoResume: true });
+    expect(rec.calls[0]!.method).toBe("PATCH");
+    expect(JSON.parse(rec.calls[0]!.body!)).toEqual({ onTimeout: "pause", autoResume: true });
+    await expect(client.sandboxes.update("s", { autoResume: false })).rejects.toBeInstanceOf(ConflictError);
+  });
+  it("exposes details.reason", async () => {
+    const { client } = make(() => apiError(429, "rate_limited", "x", { "retry-after": "3600" }, { reason: "invitations_per_person" }));
+    const e = (await client.account.org().catch((x: unknown) => x)) as RateLimitError;
+    expect(e.reason).toBe("invitations_per_person");
+    const { client: other } = make(() => apiError(404, "not_found"));
+    expect(((await other.account.org().catch((x: unknown) => x)) as APIError).reason).toBeUndefined();
   });
 });

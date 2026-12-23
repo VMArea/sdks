@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-from vmarea import NotFoundError, PaymentRequiredError, ValidationError, VMArea
+from vmarea import ConflictError, NotFoundError, PaymentRequiredError, ValidationError, VMArea
 
 from .conftest import Validating
 
@@ -86,6 +87,31 @@ def test_same_key_replays_different_body_is_refused_and_a_402_frees_the_key(stac
     created = bare.sandboxes.create(template="base", idempotency_key="py-stack-card")
     assert created["status"] == "running"
     bare.sandboxes.kill(created["id"])
+
+
+def test_lifecycle_settings_change_on_a_running_sandbox_only(stack: dict[str, Any], problems: list[str]) -> None:
+    c = client(stack, problems)
+    sb = c.sandboxes.create(template="base")
+    changed = c.sandboxes.update(sb["id"], on_timeout="pause", auto_resume=True)
+    assert (changed["onTimeout"], changed["autoResume"]) == ("pause", True)
+    c.sandboxes.pause(sb["id"])
+    for _ in range(20):
+        if c.sandboxes.get(sb["id"])["status"] == "paused":
+            break
+        time.sleep(0.5)
+    with pytest.raises(ConflictError) as e:
+        c.sandboxes.update(sb["id"], on_timeout="kill")
+    assert e.value.code == "invalid_state"
+    c.sandboxes.kill(sb["id"])
+
+
+def test_an_idempotency_key_is_bound_to_method_and_path(stack: dict[str, Any], problems: list[str]) -> None:
+    c = client(stack, problems)
+    sb = c.sandboxes.create(template="base", idempotency_key="py-stack-path")
+    with pytest.raises(ValidationError) as e:
+        c.sandboxes.pause(sb["id"], idempotency_key="py-stack-path")
+    assert e.value.code == "idempotency_key_reused"
+    c.sandboxes.kill(sb["id"])
 
 
 def test_spend_caps_are_a_data_list(stack: dict[str, Any], problems: list[str]) -> None:

@@ -1,7 +1,7 @@
 // Runs the SDK against the control-plane browser stack (real API, database, queues and billing; stub sandbox engine and cards). Needs VMAREA_STACK_ENV, written by integration/browser-stack.sh.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type APIError, NotFoundError, PaymentRequiredError, ValidationError, VMArea } from "../src/index.js";
+import { type APIError, ConflictError, NotFoundError, PaymentRequiredError, ValidationError, VMArea } from "../src/index.js";
 import { validating } from "./helpers.js";
 
 interface StackEnv {
@@ -70,6 +70,27 @@ describe.skipIf(!env)("browser stack", () => {
     const created = await bare.sandboxes.create({ template: "base" }, { idempotencyKey: "stack-card" });
     expect(created.status).toBe("running");
     await bare.sandboxes.kill(created.id);
+  });
+
+  it("changes onTimeout and autoResume on a running sandbox only", async () => {
+    const c = client(env!.apiKey);
+    const sb = await c.sandboxes.create({ template: "base" });
+    expect(await c.sandboxes.update(sb.id, { onTimeout: "pause", autoResume: true })).toMatchObject({ onTimeout: "pause", autoResume: true });
+    await c.sandboxes.pause(sb.id);
+    await expect.poll(async () => (await c.sandboxes.get(sb.id)).status).toBe("paused");
+    const e = (await c.sandboxes.update(sb.id, { onTimeout: "kill" }).catch((x: unknown) => x)) as APIError;
+    expect(e).toBeInstanceOf(ConflictError);
+    expect(e.code).toBe("invalid_state");
+    await c.sandboxes.kill(sb.id);
+  });
+
+  it("binds an idempotency key to method and path", async () => {
+    const c = client(env!.apiKey);
+    const sb = await c.sandboxes.create({ template: "base" }, { idempotencyKey: "stack-path" });
+    const e = (await c.sandboxes.pause(sb.id, { idempotencyKey: "stack-path" }).catch((x: unknown) => x)) as APIError;
+    expect(e).toBeInstanceOf(ValidationError);
+    expect(e.code).toBe("idempotency_key_reused");
+    await c.sandboxes.kill(sb.id);
   });
 
   it("lists spend caps as { data: [] }", async () => {

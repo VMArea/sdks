@@ -68,6 +68,12 @@ describe("compatible JavaScript SDK against the compat API", { skip: !env && "se
     assert.ok(!(await Sandbox.list(cfg).nextItems()).some((i) => i.sandboxId === s.sandboxId));
   });
 
+  it("answers 404 for a killed sandbox", async () => {
+    const s = await make();
+    await Sandbox.kill(s.sandboxId, cfg);
+    await assert.rejects(Sandbox.getInfo(s.sandboxId, cfg), SandboxNotFoundError);
+  });
+
   it("maps errors to the SDK classes", async () => {
     await assert.rejects(Sandbox.create("base", { ...cfg, apiKey: "bad_key_value" }), AuthenticationError);
     await assert.rejects(Sandbox.create("does-not-exist", cfg), (e) => e instanceof SandboxError && /template does not exist/.test(e.message));
@@ -97,13 +103,6 @@ describe("compatible JavaScript SDK against the compat API", { skip: !env && "se
     it("snapshots are not available (404 not_available)", async () => {
       const s = await make();
       await assert.rejects(s.createSnapshot(), (e) => e instanceof SandboxError || e instanceof SandboxNotFoundError);
-    });
-
-    it("API BUG: getInfo of a killed sandbox returns state running instead of 404", async () => {
-      const s = await make();
-      await Sandbox.kill(s.sandboxId, cfg);
-      const info = await Sandbox.getInfo(s.sandboxId, cfg);
-      assert.equal(info.state, "running", "the API now answers 404 for killed sandboxes: remove this test and the README caveat");
     });
 
     it("FAKE AGENT: isRunning needs GET /health, which the fake agent does not serve", async () => {

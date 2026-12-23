@@ -291,6 +291,12 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -306,7 +312,7 @@ paths:
       tags:
         - Auth
       security: []
-      description: Called by the dashboard's /auth/callback page with the code and state it received.
+      description: Called by the dashboard's /auth/callback page with the code and state it received. It works only in the browser that started the sign-in, which holds a cookie from the authorize call; otherwise 400 `invalid_request` with `details.reason` `unknown_state`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -356,6 +362,12 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -410,6 +422,78 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/signup:
+    get:
+      operationId: getSignupStatus
+      summary: Whether new accounts are open
+      tags:
+        - Auth
+      security: []
+      description: The same answer for everybody. Existing accounts can always sign in.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - mode
+                properties:
+                  mode:
+                    type: string
+                    enum:
+                      - open
+                      - invite
+                      - paused
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/waitlist:
+    post:
+      operationId: joinSignupWaitlist
+      summary: Join the sign-up waitlist
+      tags:
+        - Auth
+      security: []
+      description: Takes the `waitlistTicket` from a `signup_closed` answer, which proves the address. The ticket works for 30 minutes and the call can be repeated. Two spellings of one mailbox are one entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticket:
+                  type: string
+                  maxLength: 128
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - pt-BR
+              required:
+                - ticket
+                - locale
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - joined
+                properties:
+                  joined:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -765,6 +849,7 @@ paths:
         - developer
       description: |-
         2 per TB in USD, paid from balance then the default card.
+        A refused payment (402) leaves no debt; repeat the request after a top-up.
 
         **Auth:** session, or API key with scope `vms:write`.
 
@@ -1788,6 +1873,102 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /billing/legacy-documents:
+    get:
+      operationId: listLegacyBillingDocuments
+      summary: List documents from before the move to the new platform
+      tags:
+        - Billing
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - billing:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        **Auth:** session, or API key with scope `billing:read`.
+
+        **Roles:** `owner`, `admin`, `billing`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyBillingDocumentPage'
+              example:
+                data:
+                  - id: clx9p3k2m0080doc8h4f6t7a
+                    kind: INVOICE
+                    number: INV-2026-000042
+                    status: PAID
+                    issuedAt: '2026-11-21T09:21:20Z'
+                    total:
+                      currency: USD
+                      amountMinor: '2500'
+                    pdfUrl: /v1/billing/legacy-documents/clx9p3k2m0080doc8h4f6t7a/pdf
+                nextCursor: eyJpZCI6ImNseDlwM2syIn0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/legacy-documents/{legacyDocumentId}/pdf:
+    get:
+      operationId: downloadLegacyBillingDocument
+      summary: Download the PDF of an earlier document
+      tags:
+        - Billing
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - billing:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        **Auth:** session, or API key with scope `billing:read`.
+
+        **Roles:** `owner`, `admin`, `billing`.
+      parameters:
+        - name: legacyDocumentId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the document.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+              example: '%PDF-1.7 ...'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /billing/invoices:
     get:
       operationId: listInvoices
@@ -1926,6 +2107,53 @@ paths:
                     paid:
                       currency: USD
                       amountMinor: '2880'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/invoices/{invoiceId}/pdf:
+    get:
+      operationId: downloadInvoice
+      summary: Download an invoice PDF
+      tags:
+        - Billing
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - billing:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        The invoice with its lines, the seller and buyer details and the tax shown. Errors: 404 `not_found`.
+
+        **Auth:** session, or API key with scope `billing:read`.
+
+        **Roles:** `owner`, `admin`, `billing`.
+      parameters:
+        - name: invoiceId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the invoice.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+              example: '%PDF-1.7 ...'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2173,7 +2401,7 @@ paths:
         - admin
         - billing
       description: |-
-        Returns a client secret for the card form. The card appears in the list after the bank confirms. A first eligible card also claims the trial credit. Limited to 5 per user per hour.
+        Returns a client secret for the card form. The card appears in the list after the bank confirms. A first eligible card also claims the trial credit. Limited to 5 per hour for a user, 10 for an organization and 20 for an address (429 `rate_limited`, `details.reason` `card_setup_limit`). After 5 declined cards adding a card is locked for 24 hours for the user and the organization (`details.reason` `card_setup_locked`); `details.retryAfterSeconds` says when to try again.
 
         **Auth:** dashboard session only.
 
@@ -4170,6 +4398,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/CiCache'
               example:
+                available: true
                 usedBytes: '7516192768'
                 quotaBytes: '26843545600'
                 entries: 214
@@ -4203,6 +4432,10 @@ paths:
         **Auth:** session, or API key with scope `ci:write`.
 
         **Roles:** `owner`, `admin`, `developer`.
+
+        Deletes every cache entry of the organization. Running jobs continue and see a cache miss. The storage is freed shortly after.
+
+        `404 not_available` with `details.reason` `no_cache`: the organization has no VMArea cache yet, so there is nothing to purge. `503 maintenance`: the cache did not answer, try again.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -4231,6 +4464,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/CiCache'
               example:
+                available: true
                 usedBytes: '0'
                 quotaBytes: '26843545600'
                 entries: 0
@@ -4243,6 +4477,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -4251,6 +4487,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /ci/github/connect:
     post:
       operationId: connectGithub
@@ -4315,10 +4553,10 @@ paths:
       parameters:
         - name: installation_id
           in: query
-          required: true
+          required: false
           schema:
             type: integer
-          description: From GitHub.
+          description: From GitHub. Missing after a sign-in that connects an earlier installation again, and when a member only requested the installation from the owners.
         - name: setup_action
           in: query
           required: false
@@ -4327,7 +4565,7 @@ paths:
           description: From GitHub.
         - name: state
           in: query
-          required: true
+          required: false
           schema:
             type: string
           description: Signed state from connect.
@@ -4339,7 +4577,7 @@ paths:
           description: From GitHub.
       responses:
         '302':
-          description: Redirects to the dashboard `/ci` page, with `?error=<code>` on failure (e.g. `github_personal_account`).
+          description: Redirects to the dashboard `/ci` page, with `?error=<code>` on failure (e.g. `github_personal_account`, or `github_approval_pending` when a GitHub organization owner still has to approve).
           headers:
             Location:
               description: Redirect target.
@@ -4602,6 +4840,63 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /ci/refused-jobs:
+    get:
+      operationId: listCiRefusedJobs
+      summary: List refused CI jobs
+      tags:
+        - CI
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - ci:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        **Auth:** session, or API key with scope `ci:read`.
+
+        **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+
+        Jobs of the last 7 days that got no runner because their repository is public and `publicRepositories` is off.
+        They stay queued on GitHub: turn the setting on, then run them again. Newest first, 50 at most.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CiRefusedJob'
+                required:
+                  - data
+              example:
+                data:
+                  - id: clx9p3k2m0400rjob8h4f6t7
+                    reason: public_repository
+                    size: 4vcpu
+                    repository: souza-labs/website
+                    workflow: ci.yml
+                    jobName: test (node 24)
+                    event: pull_request
+                    githubRunUrl: https://github.com/souza-labs/website/actions/runs/12884501234
+                    refusedAt: '2026-12-22T13:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /ci/settings:
     get:
       operationId: getCiSettings
@@ -4640,6 +4935,7 @@ paths:
                   maxPaygRunners: 4
                   maxPaygVcpu: 16
                   maxSlotsPerSize: 2
+                  maxJobTimeoutMinutes: 360
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4704,6 +5000,7 @@ paths:
                   maxPaygRunners: 4
                   maxPaygVcpu: 16
                   maxSlotsPerSize: 2
+                  maxJobTimeoutMinutes: 360
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6076,7 +6373,9 @@ paths:
         - admin
         - developer
       description: |-
-        Downloaded in the background. Errors: 429 `quota_exceeded`.
+        Downloaded in the background. The address must be public, use http or https on the default port, and answer with
+        the file size; the file can have at most 10 GB. Needs at least one server (409 `invalid_state` with state
+        `no_server`). Errors: 429 `quota_exceeded` at 5 ISOs.
 
         **Auth:** session, or API key with scope `vms:write`.
 
@@ -6369,6 +6668,8 @@ paths:
         - admin
         - developer
       description: |-
+        Needs at least one server (409 `invalid_state` with state `no_server`). Errors: 429 `quota_exceeded` at 10 networks.
+
         **Auth:** session, or API key with scope `network:write`.
 
         **Roles:** `owner`, `admin`, `developer`.
@@ -7035,6 +7336,8 @@ paths:
       description: |-
         The secret is returned once. `billing:read` keys can read balances, usage and documents; payments, payment methods, auto-recharge, spend caps and closure are session only. Developers cannot grant `billing:read`.
 
+        A key never has more rights than the person who created it has now: after a change of role it loses the scopes the new role does not allow, and it stops working when the person leaves the organization.
+
         **Auth:** dashboard session only.
 
         **Roles:** `owner`, `admin`, `developer`.
@@ -7321,6 +7624,8 @@ paths:
         - owner
         - admin
       description: |-
+        Limits per day (UTC): 20 invitations for an organization without a verified card or settled payment, 200 with one; the same for each person who invites; and 5 to one mailbox from all organizations together. Above that the answer is 429 `rate_limited`, with `details.reason` `invitations_per_organization`, `invitations_per_person` or `invitations_per_recipient`.
+
         **Auth:** dashboard session only.
 
         **Roles:** `owner`, `admin`.
@@ -7632,7 +7937,7 @@ paths:
       x-roles:
         - owner
       description: |-
-        Needs a recent step-up (403 `step_up_required`). The previous owner becomes `admin`.
+        Needs a recent step-up (403 `step_up_required`). The previous owner becomes `admin`. Refused while the organization is on hold (403 `account_frozen`), or when the new owner already owns the most organizations allowed (429 `quota_exceeded`).
 
         **Auth:** dashboard session only.
 
@@ -7718,7 +8023,12 @@ paths:
         - Organizations
       security:
         - session: []
-      description: '**Auth:** dashboard session only.'
+      description: |-
+        One person can own up to 5 organizations (429 `quota_exceeded`, `details.reason` `owned_orgs`). Support can raise this number. While an organization you own is on hold, you cannot create another one (403 `account_frozen`, `details.reason` `owned_org_on_hold`).
+
+        While sign-up is by invitation, a person who joined through a team needs their own invitation to create an organization (403 `signup_closed`, `details.reason` `invite_only`). While sign-ups are paused, nobody can create one (`details.reason` `paused`).
+
+        **Auth:** dashboard session only.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -7814,6 +8124,9 @@ paths:
                   public: true
                   defaultVcpu: 2
                   defaultMemoryMib: 4096
+                  minMemoryMib: 512
+                  maxMemoryMib: 32768
+                  maxVcpu: 16
                   diskMib: 10240
                   status: ready
                   createdAt: '2026-12-20T00:00:00Z'
@@ -7882,6 +8195,9 @@ paths:
                 public: true
                 defaultVcpu: 2
                 defaultMemoryMib: 4096
+                minMemoryMib: 512
+                maxMemoryMib: 32768
+                maxVcpu: 16
                 diskMib: 10240
                 status: ready
                 createdAt: '2026-12-20T00:00:00Z'
@@ -8070,6 +8386,7 @@ paths:
                   minimum: 1
                   maximum: 16
                   default: 2
+                  description: 1 or an even number.
                 memoryMib:
                   type: integer
                   minimum: 512
@@ -8573,6 +8890,12 @@ paths:
         - developer
       description: |-
         Timeout is counted from now and capped by the plan (422 `timeout_exceeds_plan`).
+
+        New egress rules replace the old ones and are saved only after they are in force. A region that cannot change them on
+        a running sandbox answers `not_available` and keeps the old rules.
+
+        `onTimeout` and `autoResume` can be changed while the sandbox is running; a change in any other state answers 409
+        `invalid_state` and nothing in the request is applied. Sending the current value is not a change.
 
         **Auth:** session, or API key with scope `sandboxes:write`.
 
@@ -13783,7 +14106,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+      description: Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
       schema:
         type: string
         maxLength: 255
@@ -14730,6 +15053,67 @@ components:
         - total
         - tax
         - pdfUrl
+    LegacyBillingDocument:
+      type: object
+      description: A document issued on the previous platform.
+      properties:
+        id:
+          type: string
+          description: Opaque identifier.
+        kind:
+          type: string
+          enum:
+            - INVOICE
+            - RECEIPT
+            - CREDIT_NOTE
+        number:
+          type: string
+        status:
+          type:
+            - string
+            - 'null'
+          description: Status on the day of the move, for example `PAID`.
+        issuedAt:
+          type: string
+          format: date-time
+        total:
+          type: object
+          properties:
+            currency:
+              type: string
+              description: ISO 4217 code. It can be a currency we no longer sell in.
+            amountMinor:
+              type: string
+              description: Whole minor units as a decimal string.
+          required:
+            - currency
+            - amountMinor
+        pdfUrl:
+          type: string
+          description: Path of the PDF download endpoint.
+      required:
+        - id
+        - kind
+        - number
+        - status
+        - issuedAt
+        - total
+        - pdfUrl
+    LegacyBillingDocumentPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegacyBillingDocument'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: Cursor for the next page; null on the last page.
+      required:
+        - data
+        - nextCursor
     BillingDocumentPage:
       type: object
       properties:
@@ -14925,6 +15309,9 @@ components:
     CiCache:
       type: object
       properties:
+        available:
+          type: boolean
+          description: False until the organization has a VMArea cache. Then the other numbers are zero and jobs use GitHub's own cache.
         usedBytes:
           type: string
           pattern: ^-?\d{1,18}$
@@ -14937,6 +15324,7 @@ components:
           type: integer
         healthy:
           type: boolean
+          description: False when the cache did not answer. Then `usedBytes` and `entries` are zero.
         retentionDays:
           type: integer
         lastPurgedAt:
@@ -15087,6 +15475,7 @@ components:
             - admin
             - uninstalled
             - host_failure
+            - public_repository
             - null
         queuedAt:
           type: string
@@ -15133,6 +15522,55 @@ components:
       required:
         - data
         - nextCursor
+    CiRefusedJob:
+      type: object
+      properties:
+        id:
+          type: string
+        reason:
+          type: string
+          enum:
+            - public_repository
+        size:
+          type: string
+          enum:
+            - 2vcpu
+            - 4vcpu
+            - 8vcpu
+            - 16vcpu
+        repository:
+          type: string
+          description: owner/name.
+        workflow:
+          type:
+            - string
+            - 'null'
+        jobName:
+          type:
+            - string
+            - 'null'
+        event:
+          type:
+            - string
+            - 'null'
+        githubRunUrl:
+          type:
+            - string
+            - 'null'
+          format: uri
+        refusedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - reason
+        - size
+        - repository
+        - workflow
+        - jobName
+        - event
+        - githubRunUrl
+        - refusedAt
     CiSettings:
       type: object
       properties:
@@ -15145,7 +15583,7 @@ components:
           description: Never spill to pay-as-you-go.
         publicRepositories:
           type: boolean
-          description: Run jobs from public repositories. Default off.
+          description: Run jobs of public repositories. Default off, and such jobs then get no runner (see `/ci/refused-jobs`). The runner group on GitHub must allow public repositories too.
         betaTermsAcceptedAt:
           type:
             - string
@@ -15164,6 +15602,9 @@ components:
               type: integer
             maxSlotsPerSize:
               type: integer
+            maxJobTimeoutMinutes:
+              type: integer
+              description: The longest a job can run. It is 60 on trial credit, and a longer `jobTimeoutMinutes` then has no effect.
           required:
             - maxPaygRunners
             - maxPaygVcpu
@@ -15535,6 +15976,7 @@ components:
                 - session_required
                 - step_up_required
                 - email_not_verified
+                - signup_closed
                 - account_suspended
                 - account_frozen
                 - account_closed
@@ -16632,8 +17074,18 @@ components:
           type: integer
         defaultMemoryMib:
           type: integer
+        minMemoryMib:
+          type: integer
+          description: Smallest memory a sandbox of this template can have.
+        maxMemoryMib:
+          type: integer
+          description: Largest memory a sandbox of this template can have. Your plan may allow less.
+        maxVcpu:
+          type: integer
+          description: Most vCPU a sandbox of this template can have. Your plan may allow less.
         diskMib:
           type: integer
+          description: Disk of a sandbox from this template on your plan.
         status:
           type: string
           enum:
@@ -16658,6 +17110,9 @@ components:
         - public
         - defaultVcpu
         - defaultMemoryMib
+        - minMemoryMib
+        - maxMemoryMib
+        - maxVcpu
         - diskMib
         - status
         - createdAt

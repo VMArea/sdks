@@ -6,7 +6,7 @@ Python client for the VMArea API: sandboxes, Cloud VMs, CI and billing. Python 3
 pip install vmarea
 ```
 
-Create an API key in the dashboard and export it as `VMAREA_API_KEY`.
+Create an API key in the dashboard and export it as `VMAREA_API_KEY`. Keys carry scopes such as `sandboxes:write` and `billing:read`. A key never has more rights than its creator has now: after a change of role it loses the scopes the new role does not allow (`insufficient_scope`), and it stops working when the person leaves the organization.
 
 ## Quickstart
 
@@ -25,7 +25,7 @@ client.sandboxes.kill(sandbox["id"])
 client.close()
 ```
 
-Filter a list by metadata with `client.sandboxes.list(metadata={"team": "web"})`; a sandbox must match every pair. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeout_seconds`.
+Filter a list by metadata with `client.sandboxes.list(metadata={"team": "web"})`; a sandbox must match every pair. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeout_seconds`. `update(sandbox_id, on_timeout="pause", auto_resume=True)` works while the sandbox is running; in any other state a change to either fails with `invalid_state` (409).
 
 Responses are plain dicts with the API's camelCase keys, typed with `TypedDict`s in `vmarea.types`. `agentToken` and session tokens are readable but hidden from `repr` and logs.
 
@@ -75,7 +75,7 @@ Money is a dict with a `currency` and a string: minor units (`amountMinor`) for 
 
 ## Errors
 
-All errors extend `vmarea.VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details`, `request_id` and `retry_after_seconds`.
+All errors extend `vmarea.VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details`, `request_id` and `retry_after_seconds`. `reason` is `details["reason"]` when the API says why, for example which limit a `429 rate_limited` hit.
 
 ```python run
 from vmarea import NotFoundError, VMArea
@@ -100,7 +100,7 @@ The SDK retries only when repeating the call cannot do harm. A call that creates
 - `409 idempotency_in_progress` retries.
 - `create`, `update`, `pause`, `resume`, `kill` and the VM calls generate a key. `exec`, `write_file` and `delete_file` use one only if you pass `idempotency_key=`, because the work may already have happened.
 - `Retry-After` is respected; a wait longer than `retry_max_delay` (30 s) raises at once.
-- The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. The same key with a different body fails with `idempotency_key_reused`. A key is 1 to 255 characters.
+- The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. A key belongs to one method and path: the same key with a different body, or on another call, fails with `idempotency_key_reused` (422). A key is 1 to 255 characters.
 
 ```python
 client = VMArea(max_retries=4, retry_base_delay=0.25, timeout=30.0)

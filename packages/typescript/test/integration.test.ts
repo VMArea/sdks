@@ -235,7 +235,7 @@ describe.skipIf(!available)("real API", () => {
       const wrong = (await org.vms.delete(vm.id, "wrong-name").catch((x: unknown) => x)) as APIError;
       expect(wrong.code).toBe("confirmation_required");
       await org.vms.delete(vm.id, "web-1");
-      expect((await org.vms.get(vm.id)).lifecycle).toBe("RECENTLY_DELETED");
+      expect(((await org.vms.get(vm.id).catch((x: unknown) => x)) as APIError)).toBeInstanceOf(NotFoundError);
     });
     it("reports vm_busy and not found", async () => {
       expect(((await c.vms.get("vm_nope").catch((x: unknown) => x)) as APIError)).toBeInstanceOf(NotFoundError);

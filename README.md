@@ -58,8 +58,10 @@ integration/browser-stack.sh bash -c 'cd python && pytest tests/test_stack.py'
 integration/run.sh pnpm --filter @vmarea/sdk test:integration   # a custom harness with fault injection (rate limits, 503s, slow creates)
 ```
 
-Both scripts start the API, run your command and stop everything afterwards. They are not part of CI.
+Both scripts start the API, run your command and stop everything afterwards. They are not part of CI, because they need the control-plane repository.
+
+The browser stack covers metadata filters, pause and resume, lifecycle settings, usage amounts, idempotency replay and binding, and spend caps (`test_stack`). The harness covers what needs injected faults or a second set of routes: authentication and scopes, exec, files, templates, VMs, retries after `503`, rate limits (`ratelimit.integration.test.ts`), timeouts and cancellation, the README examples (`readme-check.mjs`, `readme_check.py`) and the compatible SDKs (`compat/run.sh`).
 
 ## Releasing
 
-Push a tag `vX.Y.Z` that equals the version in `packages/typescript/package.json` and `python/pyproject.toml`. `.github/workflows/release.yml` tests, builds and publishes both packages with trusted publishing; no token is stored. Publish `@vmarea/sdk` before `@vmarea/mcp`, which depends on it. Before the first tag, create `@vmarea/sdk` once by hand (npm only accepts a trusted publisher for an existing package), allow `npm publish` for `release.yml` and the `npm` environment, and add a pending publisher for `vmarea` on PyPI with the `pypi` environment.
+See [RELEASING.md](RELEASING.md): the order of the three packages and the steps that need the owner.

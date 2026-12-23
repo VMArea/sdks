@@ -104,7 +104,7 @@ class CiJob(_CiJobRequired, total=False):
     jobName: Optional[str]
     event: Optional[str]
     githubRunUrl: Optional[str]
-    endReason: Optional[Literal['completed', 'boot_failed', 'idle_timeout', 'hard_timeout', 'balance_depleted', 'spend_cap', 'abuse', 'admin', 'uninstalled', 'host_failure']]
+    endReason: Optional[Literal['completed', 'boot_failed', 'idle_timeout', 'hard_timeout', 'balance_depleted', 'spend_cap', 'abuse', 'admin', 'uninstalled', 'host_failure', 'public_repository']]
     startedAt: Optional[str]
     endedAt: Optional[str]
     cost: Union[MoneyDecimal, Any]
@@ -284,6 +284,9 @@ class _SandboxTemplateRequired(TypedDict):
     public: bool
     defaultVcpu: int
     defaultMemoryMib: int
+    minMemoryMib: int
+    maxMemoryMib: int
+    maxVcpu: int
     diskMib: int
     status: Literal['building', 'ready', 'failed']
     createdAt: str

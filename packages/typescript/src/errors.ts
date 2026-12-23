@@ -44,6 +44,12 @@ export class APIError extends VMAreaError {
     this.retryAfterSeconds = fromHeader ?? (typeof fromDetails === "number" ? fromDetails : undefined);
   }
 
+  /** `details.reason`, when the API says why: for example which limit a 429 `rate_limited` hit. */
+  get reason(): string | undefined {
+    const r = this.details["reason"];
+    return typeof r === "string" ? r : undefined;
+  }
+
   toJSON(): Record<string, unknown> {
     return { name: this.name, status: this.status, code: this.code, message: this.message, details: this.details, requestId: this.requestId };
   }

@@ -39,8 +39,9 @@ Rules:
 | 403 | `forbidden` | The session's role does not allow this. | No |
 | 403 | `insufficient_scope` | The API key lacks a scope. `details.requiredScope`. | No |
 | 403 | `session_required` | Endpoint is dashboard-only; API keys are refused. | No |
-| 403 | `step_up_required` | Sensitive action needs an email code confirmed in the last 15 minutes. | After step-up |
+| 403 | `step_up_required` | Sensitive action needs a code confirmed in the last 15 minutes (email code; authenticator for staff). | After step-up |
 | 403 | `email_not_verified` | The user's email is not verified. | After verifying |
+| 403 | `signup_closed` | No account exists for this address and new sign-ups are refused. `details.reason`: `invite_only`, `paused`, `daily_limit`, `team_limit` (invitations by organizations are used up for today), `has_account` (another spelling of this mailbox has an account) or `unverified`. `details.waitlist`: `available` (with `waitlistTicket` for `POST /auth/waitlist`), `joined` or `unavailable`. Also when a person with an account may not create an organization now: `invite_only` or `paused`. | After an invitation |
 | 403 | `account_suspended` | Account under abuse review or banned. | Contact support |
 | 403 | `account_frozen` | Billing freeze (dispute, fraud warning, admin) (`ACCOUNT_FROZEN`). | Contact support |
 | 403 | `account_closed` | Account is closing or closed (`ACCOUNT_CLOSED`). | No |
@@ -53,7 +54,7 @@ Rules:
 | 404 | `not_found` | Resource does not exist or belongs to another organization. `details.resource`. | No |
 | 404 | `sandbox_not_found` | Sandbox id unknown to this organization. | No |
 | 404 | `template_not_found` | Template name, alias or id unknown. | No |
-| 404 | `not_available` | Feature or upstream route not offered (fork, volumes, secrets, events...). | No |
+| 404 | `not_available` | Feature or upstream route not offered (fork, volumes, secrets, events...). The SDK-compatible API answers 501 for a named SDK feature, because the SDKs read a 404 as a missing sandbox. | No |
 | 409 | `conflict` | Generic state conflict. | Depends |
 | 409 | `invalid_state` | Action not allowed in the current state (exec on a paused sandbox, start on a running server). `details.state`. | After state changes |
 | 409 | `idempotency_in_progress` | First request with this Idempotency-Key is still running. | Yes, `Retry-After: 1` |
@@ -76,8 +77,8 @@ Rules:
 | 409 | `backup_addon_required` | Backups need the daily backup add-on. | After enabling |
 | 409 | `restore_window_expired` | Deleted server is past its 14-day restore window. | No |
 | 413 | `payload_too_large` | Body or file over the limit (100 MiB files). | No |
-| 422 | `idempotency_key_reused` | Native API: same Idempotency-Key with a different body. | No |
-| 422 | `size_not_allowed` | vCPU/RAM outside plan or ratio rules (512 MiB to 8 GiB per vCPU, 128 MiB steps). | No |
+| 422 | `idempotency_key_reused` | Native API: same Idempotency-Key with a different body, path or query. | No |
+| 422 | `size_not_allowed` | vCPU/RAM/disk outside plan, ratio rules (512 MiB to 8 GiB per vCPU, 128 MiB steps, 1 or an even number of vCPU) or what the template can run. `details.reason` (`template` when the template is the limit), `details.field`. | No |
 | 422 | `timeout_exceeds_plan` | Sandbox timeout above the plan's maximum run time. | No |
 | 422 | `amount_out_of_range` | Top-up or auto-recharge amount outside min/max for currency, method and trust tier. `details.min`, `details.max`. | No |
 | 422 | `unsupported_currency` | Currency is not USD, EUR or GBP. | No |
@@ -90,9 +91,9 @@ Rules:
 | 429 | `rate_limited` | Request rate limit. | Yes, `Retry-After` |
 | 429 | `concurrency_limit_reached` | Too many running sandboxes or CI runners for the plan. `details.limit`. | After others stop |
 | 429 | `vcpu_limit_reached` | Total running vCPU cap for the plan. | After others stop |
-| 429 | `quota_exceeded` | Count quota: Cloud VMs, vCPU, memory and extra IPs (`details.limitKey`, `limit`, `used`, `requested`, `requestPath`), manual backup slots, snapshots, ISOs, CI slots above review limit. | After freeing, or request a higher limit |
+| 429 | `quota_exceeded` | Count quota: Cloud VMs, vCPU, memory and extra IPs (`details.limitKey`, `limit`, `used`, `requested`, `requestPath`), manual backup slots, snapshots, ISOs, private networks, firewalls, SSH keys, startup scripts, CI slots above review limit. | After freeing, or request a higher limit |
 | 500 | `internal_error` | Unexpected error. Logged with full detail against `requestId`. | Yes, with backoff |
-| 503 | `capacity_unavailable` | No capacity free in the region for this size. | Yes, `Retry-After` |
+| 503 | `capacity_unavailable` | No capacity free in the region for this size, or too many requests are being handled right now. Nothing was started or charged. | Yes, `Retry-After` |
 | 503 | `region_unavailable` | Region disabled or degraded. | Yes |
 | 503 | `maintenance` | Planned maintenance. | Yes |
 | 504 | `start_timeout` | Sandbox create or resume did not finish in 30 s; it was killed and not billed. | Yes |

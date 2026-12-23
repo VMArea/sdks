@@ -61,11 +61,11 @@ def test_async_client(cfg):
     asyncio.run(go())
 
 
-def test_api_bug_killed_sandbox_still_reports_running(cfg):
+def test_killed_sandbox_is_not_found(cfg):
     s = Sandbox.create("base", **cfg)
     s.kill()
-    info = Sandbox.get_info(s.sandbox_id, **cfg)
-    assert info.state.value == "running", "the API now answers 404 for killed sandboxes: remove this test and the README caveat"
+    with pytest.raises(NotFoundException):
+        Sandbox.get_info(s.sandbox_id, **cfg)
 
 
 def test_fake_agent_gaps(cfg):
