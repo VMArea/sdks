@@ -20,7 +20,7 @@ jobs:
       - run: pnpm typecheck && pnpm lint && pnpm test
       - run: bash scripts/sync-spec.sh --check
       - run: bash scripts/pack-check.sh
-      - run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm"
+      - run: mkdir -p "$RUNNER_TEMP/npm" && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm"
         working-directory: packages/typescript
       - uses: actions/upload-artifact@v7
         with: { name: npm-package, path: "${{ runner.temp }}/npm/*.tgz", if-no-files-found: error }

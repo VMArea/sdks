@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+Version number only, to match the TypeScript SDK. The code is that of 0.1.0.
+
 ## 0.1.0
 
 First release. Sync and async clients on `httpx`, types generated from the API's OpenAPI file, typed errors, per-phase timeouts, and secrets hidden from `repr` and logs.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+First version on npm. The same code as 0.1.0, which was published on PyPI only.
+
 ## 0.1.0
 
 First release. Zero runtime dependencies; ESM and CommonJS; types generated from the API's OpenAPI file.
