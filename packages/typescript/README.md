@@ -89,6 +89,20 @@ const { action } = await vmarea.vms.stop(vm.id);
 console.log("stop action", action.id);
 ```
 
+### Starting at once (personal accounts)
+
+A personal account must agree before a paid service starts: the person ordering agrees that the service starts now and that they pay for the days used if they cancel within 14 days. Ask them, then pass `startNow`. The SDK never sends it by itself; business accounts send nothing. `vms.create` takes it for a new server, `vms.resize` for an upgrade while the subscription's `cancelUntil` is set.
+
+```ts
+const { startNow } = await vmarea.billing.status(); // { applies, wordingVersion }, on the new API version
+await vmarea.vms.create({
+  ...order,
+  ...(startNow?.applies && personAgreed ? { startNow: { wordingVersion: startNow.wordingVersion } } : {}),
+});
+```
+
+Without it the call throws `ConsentRequiredError`, with `reason` `start_now` and `wordingVersion`, and nothing is charged or created.
+
 `start`, `restart`, `resize` and `delete(id, name)` follow the same shape; `delete` needs the server's name as confirmation and is final unless the server has the backup add-on.
 
 Money is an object with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never converts it to a number.
@@ -113,6 +127,7 @@ try {
 | Class | When |
 |---|---|
 | `ValidationError` | 400, 413 and 422. `details.field` names the input. |
+| `ConsentRequiredError` | 422 `consent_required`, a `ValidationError`. |
 | `AuthenticationError` | 401. |
 | `PaymentRequiredError` | 402, for example `insufficient_balance`. |
 | `PermissionDeniedError` | 403, for example `insufficient_scope`. |

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+Orders by personal accounts, for the new API version.
+
+- `vms.create` and `vms.resize` take an optional `startNow: { wordingVersion }`. It means: the person ordering agrees that the service starts now and that they pay for the days used if they cancel within 14 days. The SDK never sends it by itself. Business accounts send nothing.
+- `ConsentRequiredError` (422 `consent_required`), a `ValidationError`, with `reason` and `wordingVersion`. Nothing was charged or created.
+- `billing.status()` returns `startNow: { applies, wordingVersion }` on the new API version. Types include `cancelUntil`, `fullRefund` and `IpAddress.subscriptionId`, and the other additions of the API description.
+- `startNow` is only for the new API version. An API that does not know the field accepts the request and ignores it, so no consent is recorded there. Everything else works on both.
+
 ## 0.1.1
 
 First version on npm. The same code as 0.1.0, which was published on PyPI only.

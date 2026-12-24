@@ -52,6 +52,8 @@ CASES: list[tuple[str, Callable[[Any], Any]]] = [
     ("vms.stop", lambda c: c.vms.stop("v", force=True)),
     ("vms.restart", lambda c: c.vms.restart("v")),
     ("vms.resize", lambda c: c.vms.resize("v", plan_code="p2", confirm_restart=True)),
+    ("vms.create with start_now", lambda c: c.vms.create(name="n", plan_code="p", location="fra", image_id="i", start_now={"wordingVersion": "start-now-2027-01"})),
+    ("vms.resize with start_now", lambda c: c.vms.resize("v", plan_code="p2", confirm_restart=True, start_now={"wordingVersion": "start-now-2027-01"})),
     ("vms.actions", lambda c: c.vms.actions("v", limit=2)),
     ("vms.plans", lambda c: c.vms.plans(currency="USD", location="fra")),
     ("vms.images", lambda c: c.vms.images(kind="OS")),

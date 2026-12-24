@@ -69,8 +69,14 @@ class BillingAccount(_BillingAccountRequired, total=False):
     frozenReason: Optional[Literal['DISPUTE', 'FRAUD_WARNING', 'ADMIN']]
 
 
+class BillingStatusStartNow(TypedDict):
+    applies: bool
+    wordingVersion: str
+
+
 class _BillingStatusRequired(TypedDict):
     state: Literal['OK', 'LOW', 'ZERO_GRACE', 'DEPLETED']
+    startNow: BillingStatusStartNow
 
 
 class BillingStatus(_BillingStatusRequired, total=False):
@@ -168,6 +174,30 @@ class Image(_ImageRequired, total=False):
     notice: Optional[str]
 
 
+class IpAddressUnpaid(TypedDict):
+    invoiceId: str
+    amountDue: MoneyMinor
+    nextStep: Literal['warning', 'delete']
+    nextStepAt: str
+
+
+class _IpAddressRequired(TypedDict):
+    id: str
+    address: str
+    version: Literal['4', '6']
+    kind: Literal['primary', 'extra']
+    location: str
+    createdAt: str
+
+
+class IpAddress(_IpAddressRequired, total=False):
+    vmId: Optional[str]
+    reverseDns: Optional[str]
+    price: Union[MoneyMinor, Any]
+    unpaid: Optional[IpAddressUnpaid]
+    subscriptionId: Optional[str]
+
+
 class _LocationRequired(TypedDict):
     code: str
     name: str
@@ -176,6 +206,7 @@ class _LocationRequired(TypedDict):
 
 
 class Location(_LocationRequired, total=False):
+    unavailableSince: Optional[str]
     extraIpv4Prices: List[MoneyMinor]
 
 
@@ -196,6 +227,33 @@ class Organization(_OrganizationRequired, total=False):
     currency: Union[Currency, Any]
 
 
+class PaymentPresentment(TypedDict):
+    currency: str
+    amountMinor: str
+
+
+class _PaymentRequired(TypedDict):
+    id: str
+    kind: Literal['TOPUP', 'AUTO_RECHARGE', 'RENEWAL_CHARGE', 'TRIAL_VERIFY']
+    method: Literal['card', 'crypto', 'manual']
+    status: Literal['CREATED', 'PENDING', 'PROCESSING', 'REQUIRES_ACTION', 'HELD', 'SUCCEEDED', 'FAILED', 'EXPIRED', 'CANCELED']
+    amount: MoneyMinor
+    credited: MoneyMinor
+    createdAt: str
+    updatedAt: str
+
+
+class Payment(_PaymentRequired, total=False):
+    paymentMethodType: Optional[str]
+    presentment: Optional[PaymentPresentment]
+    invoiceId: Optional[str]
+    failureCode: Optional[str]
+    failureMessage: Optional[str]
+    cancelUntil: Optional[str]
+    cancellationWaivedAt: Optional[str]
+    processingCompletesAt: Optional[str]
+
+
 class PortListPortsItem(TypedDict):
     port: int
     url: str
@@ -204,6 +262,9 @@ class PortListPortsItem(TypedDict):
 
 class PortList(TypedDict):
     ports: List[PortListPortsItem]
+
+
+ProductCode = str
 
 
 class SandboxEgress(TypedDict):
@@ -355,6 +416,67 @@ class SpendCapList(TypedDict):
     data: List[SpendCap]
 
 
+class SubscriptionAddOnsItem(TypedDict):
+    code: str
+    quantity: int
+    price: MoneyMinor
+
+
+class _SubscriptionPendingChangeRequired(TypedDict):
+    effectiveAt: str
+
+
+class SubscriptionPendingChange(_SubscriptionPendingChangeRequired, total=False):
+    planCode: Optional[str]
+    quantity: Optional[int]
+
+
+class _SubscriptionRequired(TypedDict):
+    id: str
+    productCode: ProductCode
+    planCode: str
+    description: str
+    quantity: int
+    unitPrice: MoneyMinor
+    addOns: List[SubscriptionAddOnsItem]
+    periodTotal: MoneyMinor
+    status: Literal['ACTIVE', 'PAST_DUE', 'CANCEL_AT_PERIOD_END', 'CANCELLED']
+    currentPeriodStart: str
+    currentPeriodEnd: str
+
+
+class Subscription(_SubscriptionRequired, total=False):
+    resourceRef: Optional[str]
+    nextRenewalAt: Optional[str]
+    cancelUntil: Optional[str]
+    pendingChange: Optional[SubscriptionPendingChange]
+
+
+class SubscriptionCancellationCancelled(TypedDict):
+    requestedAt: str
+    refundDueAt: str
+    refund: MoneyMinor
+    toBalance: MoneyMinor
+
+
+class _SubscriptionCancellationRequired(TypedDict):
+    eligible: bool
+    reason: Optional[Literal['not_a_consumer', 'period_ended', 'not_paid', 'already_cancelled', 'account_blocked']]
+    until: str
+    fullRefund: bool
+    paid: MoneyMinor
+    used: MoneyMinor
+    refund: MoneyMinor
+    toBalance: MoneyMinor
+    refundWithinDays: int
+    cancelled: Optional[SubscriptionCancellationCancelled]
+
+
+class SubscriptionCancellation(_SubscriptionCancellationRequired, total=False):
+    usedBasis: Optional[Literal['days', 'credit', 'minutes']]
+    usedDays: Optional[int]
+
+
 class _UsageSummaryRowsItemRequired(TypedDict):
     key: str
     productScope: ProductScope
@@ -421,6 +543,7 @@ class _VmRequired(TypedDict):
 
 
 class Vm(_VmRequired, total=False):
+    locationUnavailableSince: Optional[str]
     image: Optional[VmImage]
     privateNetwork: Optional[VmPrivateNetwork]
     joinableNetworkIds: List[str]

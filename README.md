@@ -37,7 +37,7 @@ Both packages: typed errors with `code`, `status` and `requestId`; retries only 
 
 ## Works with the E2B SDK
 
-Set `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key. `integration/compat/run.sh` installs the current official JavaScript and Python packages and runs their sandbox flows against the compatible endpoints. Create, connect, list, get, timeout, pause, resume and kill work. Snapshots and template builds are not supported through that endpoint.
+Set `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key. `integration/compat/run.sh` installs the current official JavaScript and Python packages and runs their sandbox flows against the compatible endpoints. Create, connect, list, get, timeout, pause, resume and kill work. Custom template builds work through it on the Builder and Scale plans (the key needs `templates:write`). Named snapshots and publishing a template are not supported.
 
 ## Development
 

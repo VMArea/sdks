@@ -71,6 +71,18 @@ with VMArea() as client:
     client.vms.stop(server["id"])
 ```
 
+### Starting at once (personal accounts)
+
+A personal account must agree before a paid service starts: the person ordering agrees that the service starts now and that they pay for the days used if they cancel within 14 days. Ask them, then pass `start_now`. The SDK never sends it by itself; business accounts send nothing. `vms.create` takes it for a new server, `vms.resize` for an upgrade while the subscription's `cancelUntil` is set.
+
+```python
+start_now = client.billing.status().get("startNow")  # {"applies": ..., "wordingVersion": ...}, on the new API version
+consent = {"wordingVersion": start_now["wordingVersion"]} if start_now and start_now["applies"] and person_agreed else None
+client.vms.create(**order, start_now=consent)
+```
+
+Without it the call raises `ConsentRequiredError`, with `reason` `start_now` and `wording_version`, and nothing is charged or created.
+
 Money is a dict with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never turns it into a float.
 
 ## Errors
@@ -87,7 +99,7 @@ with VMArea() as client:
         print("missing:", err.code, err.request_id)
 ```
 
-Classes: `ValidationError` (400, 413, 422), `AuthenticationError` (401), `PaymentRequiredError` (402), `PermissionDeniedError` (403), `NotFoundError` (404), `ConflictError` (409), `RateLimitError` (429), `ServerError` (5xx), `APIConnectionError`, `APITimeoutError` and `ConfigurationError`. Error codes are an open set: match the ones you handle and fall back to the class.
+Classes: `ValidationError` (400, 413, 422), `ConsentRequiredError` (422 `consent_required`), `AuthenticationError` (401), `PaymentRequiredError` (402), `PermissionDeniedError` (403), `NotFoundError` (404), `ConflictError` (409), `RateLimitError` (429), `ServerError` (5xx), `APIConnectionError`, `APITimeoutError` and `ConfigurationError`. Error codes are an open set: match the ones you handle and fall back to the class.
 
 ## Retries, idempotency and timeouts
 

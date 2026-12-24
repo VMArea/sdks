@@ -13,7 +13,7 @@ OUT = ROOT / "python" / "src" / "vmarea" / "types.py"
 # Component schemas the client exposes; everything they reference is generated too.
 ROOTS = [
     "Sandbox", "SandboxWithToken", "SandboxPage", "SandboxTemplate", "Vm", "VmActionAccepted", "VmAction", "VmActionPage", "VmPage", "VmPlan",
-    "Image", "Location", "BillingAccount", "UsageSummary", "CiJob", "CiJobPage", "Organization", "MoneyMinor", "MoneyDecimal",
+    "Image", "Location", "BillingAccount", "Subscription", "SubscriptionCancellation", "Payment", "IpAddress", "UsageSummary", "CiJob", "CiJobPage", "Organization", "MoneyMinor", "MoneyDecimal",
 ]
 # Responses whose schema is written inline in the spec: (method, path, status) -> type name.
 INLINE = {

@@ -68,6 +68,20 @@ class APIError(VMAreaError):
 
 
 class ValidationError(APIError): ...
+
+
+class ConsentRequiredError(ValidationError):
+    """422 `consent_required`: nothing was charged or created. With `reason` `start_now`, ask the person to agree that the service starts
+    now and that they pay for the days used if they cancel within 14 days, then pass `start_now={"wordingVersion": err.wording_version}`.
+    Other reasons name another consent."""
+
+    @property
+    def wording_version(self) -> Optional[str]:
+        """The version to send with `start_now`; set when `reason` is `start_now`."""
+        v = self.details.get("wordingVersion")
+        return v if isinstance(v, str) else None
+
+
 class AuthenticationError(APIError): ...
 class PaymentRequiredError(APIError): ...
 class PermissionDeniedError(APIError): ...
@@ -79,8 +93,11 @@ class ServerError(APIError): ...
 
 def error_from_response(status: int, body: Any, headers: Optional[Mapping[str, str]] = None) -> APIError:
     """Most specific error class for a response; unknown codes fall back to the HTTP status."""
-    if status in (400, 413, 422):
-        cls: type[APIError] = ValidationError
+    err = body.get("error") if isinstance(body, dict) else None
+    if status == 422 and isinstance(err, dict) and err.get("code") == "consent_required":
+        cls: type[APIError] = ConsentRequiredError
+    elif status in (400, 413, 422):
+        cls = ValidationError
     elif status >= 500:
         cls = ServerError
     else:

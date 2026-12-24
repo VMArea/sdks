@@ -5,6 +5,7 @@ from typing import Any, Mapping, Optional, Union
 from urllib.parse import quote
 
 from ._core import Call
+from .params import StartNow
 
 JSON = Mapping[str, Any]
 EXEC_DEFAULT_SECONDS = 60
@@ -145,10 +146,10 @@ def vm_get(vm_id: str, timeout: Optional[float]) -> Call:
 def vm_create(*, name: str, plan_code: str, location: str, image_id: str, hostname: Optional[str], ssh_key_ids: Optional[list[str]],
               password: Optional[str], startup_script_id: Optional[str], startup_script: Optional[str], firewall_ids: Optional[list[str]],
               private_network_id: Optional[str], backup_add_on: Optional[bool], labels: Optional[JSON], accept_windows_byol: Optional[bool],
-              idempotency_key: Optional[str], timeout: Optional[float]) -> Call:
+              start_now: Optional[StartNow], idempotency_key: Optional[str], timeout: Optional[float]) -> Call:
     body = _body(name=name, planCode=plan_code, location=location, imageId=image_id, hostname=hostname, sshKeyIds=ssh_key_ids,
                  password=password, startupScriptId=startup_script_id, startupScript=startup_script, firewallIds=firewall_ids,
-                 privateNetworkId=private_network_id, backupAddOn=backup_add_on, labels=labels, acceptWindowsByol=accept_windows_byol)
+                 privateNetworkId=private_network_id, backupAddOn=backup_add_on, labels=labels, acceptWindowsByol=accept_windows_byol, startNow=dict(start_now) if start_now is not None else None)
     return Call("POST", "/vms", json=body, idempotency="auto", **_opts(idempotency_key, timeout))
 
 

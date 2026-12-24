@@ -15,7 +15,7 @@ from .errors import APIError, ConfigurationError, error_from_response
 
 DEFAULT_BASE_URL = "https://api.vmarea.com/v1"
 DEFAULT_TIMEOUT = 60.0
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 _LOCAL = {"localhost", "127.0.0.1", "::1"}
 
 

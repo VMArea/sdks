@@ -30,3 +30,10 @@ export type CiJob = Schemas["CiJob"];
 export type BillingAccount = Schemas["BillingAccount"];
 export type SandboxTemplate = Schemas["SandboxTemplate"];
 export type Money = Schemas["MoneyMinor"];
+/**
+ * Consent to start a paid service at once: the person ordering agrees that the service starts now and that they pay for the days used
+ * if they cancel within 14 days. `wordingVersion` names the text the person agreed to.
+ */
+export interface StartNow {
+  wordingVersion: string;
+}

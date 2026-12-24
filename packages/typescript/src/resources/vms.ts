@@ -1,10 +1,24 @@
 // Cloud VMs: list, create, delete, power and resize actions, plus the public catalogue of plans, images and locations.
 import type { MutatingOptions, RequestOptions } from "../core.js";
 import { type Page, paginate } from "../pagination.js";
-import type { Body, QueryOf, Response, Schemas, Vm, VmActionAccepted } from "../types.js";
+import type { Body, QueryOf, Response, Schemas, StartNow, Vm, VmActionAccepted } from "../types.js";
 import { Resource, enc } from "./base.js";
 
-export type CreateVmParams = Body<"createVm">;
+export type CreateVmParams = Omit<Body<"createVm">, "startNow"> & {
+  /**
+   * Personal accounts only: pass it when the person ordering agrees that the service starts now and that they pay for the days used
+   * if they cancel within 14 days. The SDK never sends it by itself. Without it the API answers `consent_required`.
+   */
+  startNow?: StartNow;
+};
+
+export type ResizeVmParams = Omit<Body<"resizeVm">, "startNow"> & {
+  /**
+   * Personal accounts only: pass it when the person ordering agrees that the service starts now and that they pay for the days used
+   * if they cancel within 14 days. The SDK never sends it by itself. Needed for an upgrade while `Subscription.cancelUntil` is set.
+   */
+  startNow?: StartNow;
+};
 export type ListVmsQuery = QueryOf<"listVms">;
 
 export class Vms extends Resource {
@@ -20,7 +34,7 @@ export class Vms extends Resource {
     return this.core.send({ method: "GET", path: `/vms/${enc(id)}`, response: "json", options });
   }
 
-  /** Orders a server and starts billing it. The API requires an Idempotency-Key; one is generated when you pass none. */
+  /** Orders a server and starts billing it (personal accounts: see `params.startNow`). The API requires an Idempotency-Key; one is generated when you pass none. */
   create(params: CreateVmParams, options?: MutatingOptions): Promise<VmActionAccepted> {
     return this.core.send({ method: "POST", path: "/vms", json: params, idempotency: "auto", response: "json", options });
   }
@@ -46,7 +60,7 @@ export class Vms extends Resource {
     return this.action(id, "restart", undefined, options);
   }
 
-  resize(id: string, params: Body<"resizeVm">, options?: MutatingOptions): Promise<VmActionAccepted> {
+  resize(id: string, params: ResizeVmParams, options?: MutatingOptions): Promise<VmActionAccepted> {
     return this.action(id, "resize", params, options);
   }
 

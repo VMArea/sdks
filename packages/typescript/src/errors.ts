@@ -56,6 +56,17 @@ export class APIError extends VMAreaError {
 }
 
 export class ValidationError extends APIError {}
+/**
+ * 422 `consent_required`: nothing was charged or created. With `reason` `start_now`, ask the person to agree that the service starts now and that
+ * they pay for the days used if they cancel within 14 days, then send `startNow: { wordingVersion }`. Other reasons name another consent.
+ */
+export class ConsentRequiredError extends ValidationError {
+  /** The version to send as `startNow.wordingVersion`; set when `reason` is `start_now`. */
+  get wordingVersion(): string | undefined {
+    const v = this.details["wordingVersion"];
+    return typeof v === "string" ? v : undefined;
+  }
+}
 export class AuthenticationError extends APIError {}
 export class PaymentRequiredError extends APIError {}
 export class PermissionDeniedError extends APIError {}
@@ -81,6 +92,7 @@ export function errorFromResponse(status: number, body: ErrorBody | undefined, h
   if (status === 403) return new PermissionDeniedError(status, body, headers);
   if (status === 404) return new NotFoundError(status, body, headers);
   if (status === 409) return new ConflictError(status, body, headers);
+  if (status === 422 && body?.error?.code === "consent_required") return new ConsentRequiredError(status, body, headers);
   if (status === 400 || status === 413 || status === 422) return new ValidationError(status, body, headers);
   if (status >= 500) return new ServerError(status, body, headers);
   return new APIError(status, body, headers);

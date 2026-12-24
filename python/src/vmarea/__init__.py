@@ -9,6 +9,7 @@ from .errors import (
     AuthenticationError,
     ConfigurationError,
     ConflictError,
+    ConsentRequiredError,
     NotFoundError,
     PaymentRequiredError,
     PermissionDeniedError,
@@ -17,10 +18,11 @@ from .errors import (
     ValidationError,
     VMAreaError,
 )
+from .params import StartNow
 
 __version__ = VERSION
 __all__ = [
     "VMArea", "AsyncVMArea", "new_idempotency_key", "DEFAULT_BASE_URL", "__version__",
     "VMAreaError", "ConfigurationError", "APIConnectionError", "APITimeoutError", "APIError", "ValidationError", "AuthenticationError",
-    "PaymentRequiredError", "PermissionDeniedError", "NotFoundError", "ConflictError", "RateLimitError", "ServerError",
+    "PaymentRequiredError", "PermissionDeniedError", "NotFoundError", "ConflictError", "ConsentRequiredError", "StartNow", "RateLimitError", "ServerError",
 ]

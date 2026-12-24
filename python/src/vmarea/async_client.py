@@ -10,6 +10,7 @@ from . import _calls as calls
 from . import types as t
 from ._core import Call, backoff, parse, prepare, retryable, to_error
 from .client import JSON, Bytes, _Base, _hide, _wrap_error
+from .params import StartNow
 
 
 class _AGroup:
@@ -137,13 +138,18 @@ class AsyncVms(_AGroup):
                ssh_key_ids: Optional[List[str]] = None, password: Optional[str] = None, startup_script_id: Optional[str] = None,
                startup_script: Optional[str] = None, firewall_ids: Optional[List[str]] = None, private_network_id: Optional[str] = None,
                backup_add_on: Optional[bool] = None, labels: Optional[JSON] = None, accept_windows_byol: Optional[bool] = None,
-               idempotency_key: Optional[str] = None, timeout: Optional[float] = None) -> t.VmActionAccepted:
-        """Orders a server and starts billing it. The API requires an Idempotency-Key; one is generated when you pass none."""
+               start_now: Optional[StartNow] = None, idempotency_key: Optional[str] = None, timeout: Optional[float] = None) -> t.VmActionAccepted:
+        """Orders a server and starts billing it. The API requires an Idempotency-Key; one is generated when you pass none.
+
+        `start_now` is for personal accounts: pass `{"wordingVersion": ...}` when the person ordering agrees that the service starts now
+        and that they pay for the days used if they cancel within 14 days. The SDK never sends it by itself; without it the API
+        raises `ConsentRequiredError`."""
         return await self._c._send(calls.vm_create(name=name, plan_code=plan_code, location=location, image_id=image_id, hostname=hostname,
                                               ssh_key_ids=ssh_key_ids, password=password, startup_script_id=startup_script_id,
                                               startup_script=startup_script, firewall_ids=firewall_ids,
                                               private_network_id=private_network_id, backup_add_on=backup_add_on, labels=labels,
-                                              accept_windows_byol=accept_windows_byol, idempotency_key=idempotency_key,
+                                              accept_windows_byol=accept_windows_byol, start_now=start_now,
+                                              idempotency_key=idempotency_key,
                                               timeout=timeout))
 
     async def update(self, vm_id: str, *, name: Optional[str] = None, labels: Optional[JSON] = None, protected: Optional[bool] = None,
@@ -166,9 +172,15 @@ class AsyncVms(_AGroup):
     async def restart(self, vm_id: str, *, idempotency_key: Optional[str] = None, timeout: Optional[float] = None) -> t.VmActionAccepted:
         return await self._c._send(calls.vm_action(vm_id, "restart", None, idempotency_key, timeout))
 
-    async def resize(self, vm_id: str, *, plan_code: str, confirm_restart: bool, idempotency_key: Optional[str] = None,
-               timeout: Optional[float] = None) -> t.VmActionAccepted:
-        body = {"planCode": plan_code, "confirmRestart": confirm_restart}
+    async def resize(self, vm_id: str, *, plan_code: str, confirm_restart: bool, start_now: Optional[StartNow] = None,
+               idempotency_key: Optional[str] = None, timeout: Optional[float] = None) -> t.VmActionAccepted:
+        """Changes the plan of a server.
+
+        `start_now` is for personal accounts, for an upgrade while the subscription's `cancelUntil` is set: the person ordering agrees
+        that the service starts now and that they pay for the days used if they cancel within 14 days. The SDK never sends it by itself."""
+        body: dict[str, Any] = {"planCode": plan_code, "confirmRestart": confirm_restart}
+        if start_now is not None:
+            body["startNow"] = dict(start_now)
         return await self._c._send(calls.vm_action(vm_id, "resize", body, idempotency_key, timeout))
 
     async def actions(self, vm_id: str, *, limit: Optional[int] = None, cursor: Optional[str] = None, timeout: Optional[float] = None) -> t.VmActionPage:

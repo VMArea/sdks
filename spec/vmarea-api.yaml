@@ -82,6 +82,8 @@ tags:
     description: Organization API keys and their scopes.
   - name: Billing
     description: Prepaid balance, top-ups, payment methods, auto-recharge, spend caps, usage, subscriptions, invoices and documents. Money is integer minor units as strings (`amountMinor`); rates and unposted accruals are decimal strings (`amount`).
+  - name: Offers
+    description: Offer links that staff send to a client. The client signs in, accepts and owns the server.
   - name: 'Cloud VMs: catalog'
     description: Locations, plans and images.
   - name: Cloud VMs
@@ -183,7 +185,7 @@ paths:
       tags:
         - Auth
       security: []
-      description: Creates or finds the user and emails a 6-digit code. Always returns 202, whether or not the email exists.
+      description: 'Creates or finds the user and emails a 6-digit code. The answer never says whether the email has an account. Errors: 400 `invalid_request` with reason `email_blocked` when earlier emails to the address came back or were reported as spam, 500 `internal_error` with reason `code_not_sent`.'
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -199,6 +201,12 @@ paths:
                 turnstileToken:
                   type: string
                   description: Bot check token.
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - pt-BR
+                  description: Language of the page, for the emailed code. Without it, the `Accept-Language` header decides.
               required:
                 - email
                 - turnstileToken
@@ -262,6 +270,10 @@ paths:
                     - en
                     - pt-BR
                   description: Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+                offerToken:
+                  type: string
+                  maxLength: 128
+                  description: Token of an offer link the person came from. An open offer lets a new person in while sign-up is limited. Ignored for existing accounts and when the offer does not apply.
               required:
                 - email
                 - code
@@ -339,6 +351,10 @@ paths:
                     - en
                     - pt-BR
                   description: Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+                offerToken:
+                  type: string
+                  maxLength: 128
+                  description: Token of an offer link the person came from. An open offer lets a new person in while sign-up is limited. Ignored for existing accounts and when the offer does not apply.
               required:
                 - code
                 - state
@@ -419,6 +435,10 @@ paths:
                     - en
                     - pt-BR
                   description: Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+                offerToken:
+                  type: string
+                  maxLength: 128
+                  description: Token of an offer link the person came from. An open offer lets a new person in while sign-up is limited. Ignored for existing accounts and when the offer does not apply.
               required:
                 - verificationId
                 - code
@@ -2972,6 +2992,8 @@ paths:
                     - sbx.payg
                     - sbx.builder
                     - sbx.scale
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
               required:
                 - planCode
             example:
@@ -3639,13 +3661,30 @@ paths:
                       - LOW
                       - ZERO_GRACE
                       - DEPLETED
+                  startNow:
+                    type: object
+                    description: The consent to start a paid service at once.
+                    properties:
+                      applies:
+                        type: boolean
+                        description: "True for personal accounts: a new order needs `startNow`. For a change of a subscription, `Subscription.cancelUntil` decides."
+                      wordingVersion:
+                        type: string
+                        description: Version to send as `startNow.wordingVersion` with an order.
+                    required:
+                      - applies
+                      - wordingVersion
                   actionUrl:
                     type:
                       - string
                       - 'null'
                 required:
                   - state
+                  - startNow
               example:
+                startNow:
+                  applies: true
+                  wordingVersion: start-now-2027-01
                 banner: low_balance
                 state: LOW
                 actionUrl: /billing
@@ -3816,7 +3855,7 @@ paths:
         - admin
         - billing
       description: |-
-        Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund. A subscription whose current period is not paid ends at once and its open invoice is voided. A consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
+        Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund. A subscription whose current period is not paid ends at once and its open invoice is voided. A consumer can, until the end of the 14th day after the purchase, use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
 
         **Auth:** dashboard session only.
 
@@ -3889,7 +3928,7 @@ paths:
         - admin
         - billing
       description: |-
-        What a consumer gets back for cancelling now. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+        What a consumer gets back for cancelling now. Applies to Cloud VMs, extra addresses, plans and CI slots until the end of the 14th day after the purchase, not to renewals. A charge without `startNow`, such as an order made by our staff, is returned in full.
 
         - **Sandbox plans:** the price paid minus the included credit already used, whatever the day. An upgrade in the same period counts with its own price and credit.
         - **CI slots:** the price paid minus the larger of two shares: the days used, or the included job-minutes used.
@@ -5353,6 +5392,8 @@ paths:
                 quantity:
                   type: integer
                   minimum: 0
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
               required:
                 - quantity
             example:
@@ -5532,6 +5573,8 @@ paths:
                     - string
                     - 'null'
                   description: Attach to this server at once.
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
               required:
                 - location
             example:
@@ -5574,6 +5617,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /extra-ips/{ipId}:
     delete:
       operationId: releaseExtraIp
@@ -5700,6 +5745,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /extra-ips/{ipId}/detach:
     post:
       operationId: detachExtraIp
@@ -5762,6 +5809,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /firewalls:
     get:
       operationId: listFirewalls
@@ -6336,6 +6385,109 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /offers/{token}:
+    get:
+      operationId: getOffer
+      summary: Read an offer
+      tags:
+        - Offers
+      security: []
+      description: 'What an offer link holds. No sign-in. Limited per IP address. An unknown, replaced or malformed token always gets the same 404.'
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: Token from the offer link.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Offer'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /offers/{token}/accept:
+    post:
+      operationId: acceptOffer
+      summary: Accept an offer
+      tags:
+        - Offers
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: '**Auth:** dashboard session only. The active organization gets the server. An offer works once: of several people or tabs one gets the server, and the same organization can repeat the call and gets the same answer. With `client_pays` the first month is taken from the balance, never from a saved card. Errors: 402 `billing_setup_required`; 402 `insufficient_balance` with `details.missingMinor`, `balanceMinor`, `priceMinor` and `currency`; 403 `forbidden` with `details.reason` `offer_other_email`; 409 `invalid_state` with `details.state` `accepted`, `cancelled`, `expired`, `server_changed` or `same_owner`; 409 `conflict` with `details.reason` `offer_in_progress`; 409 `currency_locked`; 409 `location_full` (the offer stays open); 422 `consent_required` with `details.kinds` when a current legal document is not accepted, or with `details.reason` `start_now` when a personal account pays without `startNow`.'
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: Token from the offer link.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: For a new server a password or at least one SSH key. Empty for an existing server.
+              properties:
+                password:
+                  type: string
+                  minLength: 12
+                  description: Root or Administrator password. Required for Windows.
+                sshKeyIds:
+                  type: array
+                  items:
+                    type: string
+                hostname:
+                  type: string
+                  maxLength: 63
+                  description: Used only when the offer has no host name.
+                acceptWindowsByol:
+                  type: boolean
+                  description: Must be true for Windows.
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
+            example:
+              password: Correct-horse-1
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /invitations/{token}/accept:
     post:
       operationId: acceptInvitation
@@ -6679,6 +6831,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /isos/{isoId}:
     delete:
       operationId: deleteIso
@@ -6725,6 +6879,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /locations:
     get:
       operationId: listLocations
@@ -6966,6 +7122,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /networks/{networkId}:
     get:
       operationId: getNetwork
@@ -7068,6 +7226,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /networks/{networkId}/attach:
     post:
       operationId: attachNetwork
@@ -7186,6 +7346,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /networks/{networkId}/detach:
     post:
       operationId: detachNetwork
@@ -7304,6 +7466,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /onboarding:
     get:
       operationId: getOnboarding
@@ -10837,6 +11001,8 @@ paths:
                 acceptWindowsByol:
                   type: boolean
                   description: Required true for Windows images.
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
               required:
                 - name
                 - planCode
@@ -11002,6 +11168,15 @@ paths:
             type: string
           description: Identifier of the vm.
         - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
       responses:
         '202':
           description: Success.
@@ -11076,6 +11251,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/plans:
     get:
       operationId: listVmPlans
@@ -11353,7 +11530,7 @@ paths:
         - admin
         - developer
       description: |-
-        No refund for the rest of the period, except for a consumer within 14 days of the purchase, who gets the unused days back. Every day that has started counts as used, at least one. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
+        No refund for the rest of the period, except for a consumer within 14 days of the purchase, who gets the unused days back, or the full price when our staff made the order. Every day that has started counts as used, at least one. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
 
         **Auth:** session, or API key with scope `vms:write`.
 
@@ -11444,6 +11621,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/actions:
     get:
       operationId: listVmActions
@@ -11636,6 +11815,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/actions/reset-password:
     post:
       operationId: resetVmPassword
@@ -11709,6 +11890,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/actions/resize:
     post:
       operationId: resizeVm
@@ -11750,6 +11933,8 @@ paths:
                 confirmRestart:
                   type: boolean
                   description: Must be true; the server restarts.
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
               required:
                 - planCode
                 - confirmRestart
@@ -11830,6 +12015,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/actions/restart:
     post:
       operationId: restartVm
@@ -11929,6 +12116,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/actions/start:
     post:
       operationId: startVm
@@ -12030,6 +12219,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/actions/stop:
     post:
       operationId: stopVm
@@ -12143,6 +12334,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/backup-addon:
     put:
       operationId: setBackupAddOn
@@ -12181,6 +12374,8 @@ paths:
               properties:
                 enabled:
                   type: boolean
+                startNow:
+                  $ref: '#/components/schemas/StartNow'
               required:
                 - enabled
             example:
@@ -12248,6 +12443,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/backups:
     get:
       operationId: listVmBackups
@@ -12394,6 +12591,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/backups/{backupId}:
     delete:
       operationId: deleteVmBackup
@@ -12446,6 +12645,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/backups/{backupId}/restore:
     post:
       operationId: restoreVmBackup
@@ -12566,6 +12767,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/bandwidth:
     get:
       operationId: getVmBandwidth
@@ -12776,6 +12979,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/firewalls:
     put:
       operationId: setVmFirewalls
@@ -13000,6 +13205,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     delete:
       operationId: unmountIso
       summary: Unmount the ISO
@@ -13098,6 +13305,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/metrics:
     get:
       operationId: getVmMetrics
@@ -13174,6 +13383,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/resume:
     post:
       operationId: uncancelVm
@@ -13401,6 +13612,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/snapshots/{snapshotId}:
     delete:
       operationId: deleteVmSnapshot
@@ -13453,6 +13666,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /vms/{vmId}/snapshots/{snapshotId}/rollback:
     post:
       operationId: rollbackVmSnapshot
@@ -13571,6 +13786,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /account/legal:
     get:
       operationId: getLegalStatus
@@ -14678,6 +14895,149 @@ components:
               message: The sandbox did not start within 30 seconds and was not billed.
               requestId: req_01HZX4K7T9QW3M2B8V6N5C1D0E
   schemas:
+    OfferKind:
+      type: string
+      description: A server that is made on acceptance, or one that is handed over with its address and files.
+      enum:
+        - new_server
+        - existing_server
+    OfferPaymentMode:
+      type: string
+      description: Who pays the first period. After it every month is charged to the balance.
+      enum:
+        - client_pays
+        - paid_outside
+    OfferPrice:
+      type: object
+      required:
+        - currency
+        - amountMinor
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        amountMinor:
+          type: string
+    Offer:
+      type: object
+      required:
+        - state
+        - kind
+        - server
+        - location
+        - system
+        - price
+        - paymentMode
+        - dueNow
+        - nextChargeAt
+        - emailLocked
+        - expiresAt
+      properties:
+        state:
+          type: string
+          enum:
+            - open
+            - accepted
+            - cancelled
+            - expired
+        kind:
+          $ref: '#/components/schemas/OfferKind'
+        server:
+          type: object
+          required:
+            - planCode
+            - planName
+            - vcpu
+            - memoryMib
+            - diskGb
+            - bandwidthGb
+            - networkMbps
+            - backupsIncluded
+            - hostname
+          properties:
+            planCode:
+              type:
+                - string
+                - 'null'
+            planName:
+              type:
+                - string
+                - 'null'
+            vcpu:
+              type: integer
+            memoryMib:
+              type: integer
+            diskGb:
+              type: integer
+            bandwidthGb:
+              type: integer
+              description: Traffic per month.
+            networkMbps:
+              type: integer
+            backupsIncluded:
+              type: boolean
+            hostname:
+              type:
+                - string
+                - 'null'
+              description: Only for a new server with a chosen name.
+        location:
+          type:
+            - object
+            - 'null'
+          required:
+            - code
+            - name
+            - countryCode
+          properties:
+            code:
+              type: string
+            name:
+              type: string
+            countryCode:
+              type: string
+        system:
+          type: object
+          required:
+            - name
+            - family
+          properties:
+            name:
+              type: string
+            family:
+              type: string
+              enum:
+                - linux
+                - windows
+        price:
+          $ref: '#/components/schemas/OfferPrice'
+        paymentMode:
+          $ref: '#/components/schemas/OfferPaymentMode'
+        dueNow:
+          $ref: '#/components/schemas/OfferPrice'
+        nextChargeAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: First charge when the start was paid outside; null when it is one month after acceptance.
+        emailLocked:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+    OfferAccepted:
+      type: object
+      required:
+        - vmId
+        - orgId
+        - kind
+      properties:
+        vmId:
+          type: string
+        orgId:
+          type: string
+        kind:
+          $ref: '#/components/schemas/OfferKind'
     LimitKey:
       type: string
       enum:
@@ -15778,6 +16138,19 @@ components:
                 type: boolean
               ready:
                 type: boolean
+              full:
+                type: boolean
+                description: No free runner of this size now. New jobs wait at GitHub until one is free.
+              problem:
+                type:
+                  - string
+                  - 'null'
+                description: Why the label does not take jobs. connected_elsewhere means another connection holds it on GitHub.
+                enum:
+                  - connected_elsewhere
+                  - github_access
+                  - github_unreachable
+                  - null
             required:
               - size
               - label
@@ -16189,6 +16562,17 @@ components:
         - requestedAt
         - graceEndsAt
         - canCancel
+    StartNow:
+      type: object
+      description: "Consent of a consumer to start the service within the 14 days in which it can be cancelled: a cancellation then costs the part used. Personal accounts must send it with every order that is charged now, and with an upgrade while `Subscription.cancelUntil` is set; without it the answer is 422 `consent_required` with `details.reason` `start_now` and `details.wordingVersion`, and nothing is charged or created. Ignored for business accounts."
+      properties:
+        wordingVersion:
+          type: string
+          enum:
+            - start-now-2027-01
+          description: Version of the text the customer agreed to.
+      required:
+        - wordingVersion
     SubscriptionCancellation:
       type: object
       properties:
@@ -16203,12 +16587,16 @@ components:
             - period_ended
             - not_paid
             - already_cancelled
+            - account_blocked
             - null
           description: Why the 14-day right does not apply.
         until:
           type: string
           format: date-time
           description: Last moment to cancel with a refund.
+        fullRefund:
+          type: boolean
+          description: True when nothing is kept, because no consent to start was given, for example on an order made by our staff.
         paid:
           $ref: '#/components/schemas/MoneyMinor'
         used:
@@ -16261,6 +16649,7 @@ components:
         - eligible
         - reason
         - until
+        - fullRefund
         - paid
         - used
         - refund
@@ -16830,6 +17219,11 @@ components:
             - amountDue
             - nextStep
             - nextStepAt
+        subscriptionId:
+          type:
+            - string
+            - 'null'
+          description: The subscription that pays for an extra address, for `/billing/subscriptions/{subscriptionId}`. Null for a primary address and one that is not billed.
         createdAt:
           type: string
           format: date-time
@@ -16922,6 +17316,12 @@ components:
           type: string
         available:
           type: boolean
+        unavailableSince:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Set while the whole location is unavailable. New servers there answer 503 `region_unavailable`.
         extraIpv4Prices:
           type: array
           description: Monthly price of an extra IPv4 address here, one entry per currency it is sold in.
@@ -17134,6 +17534,12 @@ components:
           type:
             - string
             - 'null'
+        cancelUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: While a consumer can still cancel this top-up within 14 days, the last moment to do so. Null when that right does not apply, was given up or has ended.
         cancellationWaivedAt:
           type:
             - string
@@ -17898,6 +18304,12 @@ components:
             - string
             - 'null'
           format: date-time
+        cancelUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: While a consumer can still cancel within 14 days, the last moment to do so. Null when that right does not apply or has ended.
         pendingChange:
           type:
             - object
@@ -18115,6 +18527,12 @@ components:
             - UPGRADING
             - ERROR
             - DELETED
+        locationUnavailableSince:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Set while the location of this server is unavailable. `status` is then the last known state, and actions on the server answer 503 `region_unavailable` until the location is back.
         lifecycle:
           type: string
           enum:

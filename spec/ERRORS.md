@@ -29,7 +29,7 @@ Rules:
 | 401 | `unauthenticated` | Missing or invalid API key or session. | No |
 | 401 | `session_expired` | Dashboard session expired. | Sign in again |
 | 402 | `payment_required` | A purchase needs the customer to act (3DS, new card). `details.payment` holds the Payment. Nothing was created. | After paying |
-| 402 | `insufficient_balance` | Balance check refused a start (`canStart` reason `INSUFFICIENT_BALANCE`). | After top-up |
+| 402 | `insufficient_balance` | Balance check refused a start (`canStart` reason `INSUFFICIENT_BALANCE`). When an offer is accepted, `details` has `missingMinor`, `balanceMinor`, `priceMinor` and `currency`. | After top-up |
 | 402 | `spend_cap_reached` | A spend cap with action PAUSE is reached (`SPEND_CAP_REACHED`). `details.capId`. | After raising the cap |
 | 402 | `card_verification_required` | Sandboxes (create, resume), CI or a trial need a verified card or a settled payment. | After adding a card or paying |
 | 402 | `billing_setup_required` | No billing profile or ledger currency (`BILLING_SETUP_REQUIRED`). | After setup |
@@ -66,7 +66,7 @@ Rules:
 | 409 | `protected` | Server has delete protection. | After turning it off |
 | 409 | `service_suspended` | Server is suspended (unpaid or admin). | After paying |
 | 409 | `location_full` | Plan or extra IP sold out at this location. | Other location, or later |
-| 409 | `currency_locked` | Ledger currency is fixed after the first credit. | No |
+| 409 | `currency_locked` | Ledger currency is fixed after the first credit. When an offer is accepted, `details` has `currency` and `offerCurrency`. | No |
 | 409 | `payment_pending` | A payment is still pending (blocks currency change). | After it ends or is cancelled |
 | 409 | `closure_blocked` | Account closure blocked. `details.blockers[]`. | After resolving |
 | 409 | `trial_not_eligible` | Trial cannot be claimed. No reason is given. | No |
@@ -86,7 +86,7 @@ Rules:
 | 422 | `image_unavailable` | Image unknown, retired or not built for the location. | No |
 | 422 | `downgrade_not_supported` | Server resize must go to a larger plan. | No |
 | 422 | `confirmation_required` | Missing confirmation field (`confirmHostname`, `confirmRestart`, `acceptWindowsByol`, `confirmName`). | After confirming |
-| 422 | `consent_required` | Top-up without `immediateSupplyConsent: true` (consent to immediate supply and acknowledgement that the 14-day cancellation right ends). | After consenting |
+| 422 | `consent_required` | Top-up without `immediateSupplyConsent: true` (consent to immediate supply and acknowledgement that the 14-day cancellation right ends). With `details.reason: legal_documents`, the documents in `details.kinds` must be accepted before an offer. With `details.reason: start_now`, a personal account ordered a paid service, or an upgrade within its first 14 days, without `startNow`: nothing was charged or created; send `startNow` with `details.wordingVersion`. | After consenting |
 | 422 | `github_personal_account` | CI beta supports GitHub organizations only. | No |
 | 429 | `rate_limited` | Request rate limit. | Yes, `Retry-After` |
 | 429 | `concurrency_limit_reached` | Too many running sandboxes or CI runners for the plan. `details.limit`. | After others stop |
@@ -94,7 +94,7 @@ Rules:
 | 429 | `quota_exceeded` | Count quota: Cloud VMs, vCPU, memory and extra IPs (`details.limitKey`, `limit`, `used`, `requested`, `requestPath`), manual backup slots, snapshots, ISOs, private networks, firewalls, SSH keys, startup scripts, CI slots above review limit. | After freeing, or request a higher limit |
 | 500 | `internal_error` | Unexpected error. Logged with full detail against `requestId`. | Yes, with backoff |
 | 503 | `capacity_unavailable` | No capacity free in the region for this size, or too many requests are being handled right now. Nothing was started or charged. | Yes, `Retry-After` |
-| 503 | `region_unavailable` | Region disabled or degraded. | Yes |
+| 503 | `region_unavailable` | Region disabled or degraded. For Cloud VMs with `details.reason` `location_down`: the location is unavailable; nothing was changed or charged. | Yes, `Retry-After` |
 | 503 | `product_closed` | New starts of this product are switched off for now. `details.product` (`sandboxes`, `ci`, `vms`). Running work continues. | Later |
 | 503 | `maintenance` | Planned maintenance. | Yes |
 | 504 | `start_timeout` | Sandbox create or resume did not finish in 30 s; it was killed and not billed. | Yes |

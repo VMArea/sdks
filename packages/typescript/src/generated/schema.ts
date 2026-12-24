@@ -39,7 +39,7 @@ export interface paths {
         put?: never;
         /**
          * Send a sign-in code by email
-         * @description Creates or finds the user and emails a 6-digit code. Always returns 202, whether or not the email exists.
+         * @description Creates or finds the user and emails a 6-digit code. The answer never says whether the email has an account. Errors: 400 `invalid_request` with reason `email_blocked` when earlier emails to the address came back or were reported as spam, 500 `internal_error` with reason `code_not_sent`.
          */
         post: operations["startEmailCode"];
         delete?: never;
@@ -1192,7 +1192,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel at period end
-         * @description Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund. A subscription whose current period is not paid ends at once and its open invoice is voided. A consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
+         * @description Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund. A subscription whose current period is not paid ends at once and its open invoice is voided. A consumer can, until the end of the 14th day after the purchase, use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1214,7 +1214,7 @@ export interface paths {
         };
         /**
          * Preview the 14-day cancellation
-         * @description What a consumer gets back for cancelling now. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+         * @description What a consumer gets back for cancelling now. Applies to Cloud VMs, extra addresses, plans and CI slots until the end of the 14th day after the purchase, not to renewals. A charge without `startNow`, such as an order made by our staff, is returned in full.
          *
          *     - **Sandbox plans:** the price paid minus the included credit already used, whatever the day. An upgrade in the same period counts with its own price and credit.
          *     - **CI slots:** the price paid minus the larger of two shares: the days used, or the included job-minutes used.
@@ -1921,6 +1921,46 @@ export interface paths {
         get: operations["listImages"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offers/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an offer
+         * @description What an offer link holds. No sign-in. Limited per IP address. An unknown, replaced or malformed token always gets the same 404.
+         */
+        get: operations["getOffer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offers/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an offer
+         * @description **Auth:** dashboard session only. The active organization gets the server. An offer works once: of several people or tabs one gets the server, and the same organization can repeat the call and gets the same answer. With `client_pays` the first month is taken from the balance, never from a saved card. Errors: 402 `billing_setup_required`; 402 `insufficient_balance` with `details.missingMinor`, `balanceMinor`, `priceMinor` and `currency`; 403 `forbidden` with `details.reason` `offer_other_email`; 409 `invalid_state` with `details.state` `accepted`, `cancelled`, `expired`, `server_changed` or `same_owner`; 409 `conflict` with `details.reason` `offer_in_progress`; 409 `currency_locked`; 409 `location_full` (the offer stays open); 422 `consent_required` with `details.kinds` when a current legal document is not accepted, or with `details.reason` `start_now` when a personal account pays without `startNow`.
+         */
+        post: operations["acceptOffer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3172,7 +3212,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a server now
-         * @description No refund for the rest of the period, except for a consumer within 14 days of the purchase, who gets the unused days back. Every day that has started counts as used, at least one. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
+         * @description No refund for the rest of the period, except for a consumer within 14 days of the purchase, who gets the unused days back, or the full price when our staff made the order. Every day that has started counts as used, at least one. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
          *
          *     **Auth:** session, or API key with scope `vms:write`.
          *
@@ -4058,6 +4098,64 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description A server that is made on acceptance, or one that is handed over with its address and files.
+         * @enum {string}
+         */
+        OfferKind: "new_server" | "existing_server";
+        /**
+         * @description Who pays the first period. After it every month is charged to the balance.
+         * @enum {string}
+         */
+        OfferPaymentMode: "client_pays" | "paid_outside";
+        OfferPrice: {
+            currency: components["schemas"]["Currency"];
+            amountMinor: string;
+        };
+        Offer: {
+            /** @enum {string} */
+            state: "open" | "accepted" | "cancelled" | "expired";
+            kind: components["schemas"]["OfferKind"];
+            server: {
+                planCode: string | null;
+                planName: string | null;
+                vcpu: number;
+                memoryMib: number;
+                diskGb: number;
+                /** @description Traffic per month. */
+                bandwidthGb: number;
+                networkMbps: number;
+                backupsIncluded: boolean;
+                /** @description Only for a new server with a chosen name. */
+                hostname: string | null;
+            };
+            location: {
+                code: string;
+                name: string;
+                countryCode: string;
+            } | null;
+            system: {
+                name: string;
+                /** @enum {string} */
+                family: "linux" | "windows";
+            };
+            price: components["schemas"]["OfferPrice"];
+            paymentMode: components["schemas"]["OfferPaymentMode"];
+            dueNow: components["schemas"]["OfferPrice"];
+            /**
+             * Format: date-time
+             * @description First charge when the start was paid outside; null when it is one month after acceptance.
+             */
+            nextChargeAt: string | null;
+            emailLocked: boolean;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        OfferAccepted: {
+            vmId: string;
+            orgId: string;
+            kind: components["schemas"]["OfferKind"];
+        };
         /** @enum {string} */
         LimitKey: "vms.count" | "vms.vcpu" | "vms.memoryGib" | "vms.extraIps" | "sandboxes.concurrent" | "sandboxes.vcpu" | "ci.maxPaygRunners" | "ci.vcpu";
         /** @enum {string} */
@@ -4440,6 +4538,13 @@ export interface components {
                 label: string;
                 enabled: boolean;
                 ready: boolean;
+                /** @description No free runner of this size now. New jobs wait at GitHub until one is free. */
+                full?: boolean;
+                /**
+                 * @description Why the label does not take jobs. connected_elsewhere means another connection holds it on GitHub.
+                 * @enum {string|null}
+                 */
+                problem?: "connected_elsewhere" | "github_access" | "github_unreachable" | null;
             }[];
             eligibility: {
                 cardVerified: boolean;
@@ -4591,18 +4696,28 @@ export interface components {
             /** @description True until the grace period ends; use `POST /billing/closure/cancel`. */
             canCancel: boolean;
         };
+        /** @description Consent of a consumer to start the service within the 14 days in which it can be cancelled: a cancellation then costs the part used. Personal accounts must send it with every order that is charged now, and with an upgrade while `Subscription.cancelUntil` is set; without it the answer is 422 `consent_required` with `details.reason` `start_now` and `details.wordingVersion`, and nothing is charged or created. Ignored for business accounts. */
+        StartNow: {
+            /**
+             * @description Version of the text the customer agreed to.
+             * @enum {string}
+             */
+            wordingVersion: "start-now-2027-01";
+        };
         SubscriptionCancellation: {
             eligible: boolean;
             /**
              * @description Why the 14-day right does not apply.
              * @enum {string|null}
              */
-            reason: "not_a_consumer" | "period_ended" | "not_paid" | "already_cancelled" | null;
+            reason: "not_a_consumer" | "period_ended" | "not_paid" | "already_cancelled" | "account_blocked" | null;
             /**
              * Format: date-time
              * @description Last moment to cancel with a refund.
              */
             until: string;
+            /** @description True when nothing is kept, because no consent to start was given, for example on an order made by our staff. */
+            fullRefund: boolean;
             paid: components["schemas"]["MoneyMinor"];
             /** @description The part that is kept. For a plan, the included credit used; for Cloud VMs and extra addresses, the started days; for CI slots, the larger of the started days and the included minutes used. */
             used: components["schemas"]["MoneyMinor"];
@@ -4816,6 +4931,8 @@ export interface components {
                 /** Format: date-time */
                 nextStepAt: string;
             } | null;
+            /** @description The subscription that pays for an extra address, for `/billing/subscriptions/{subscriptionId}`. Null for a primary address and one that is not billed. */
+            subscriptionId?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4843,6 +4960,11 @@ export interface components {
             name: string;
             countryCode: string;
             available: boolean;
+            /**
+             * Format: date-time
+             * @description Set while the whole location is unavailable. New servers there answer 503 `region_unavailable`.
+             */
+            unavailableSince?: string | null;
             /** @description Monthly price of an extra IPv4 address here, one entry per currency it is sold in. */
             extraIpv4Prices?: components["schemas"]["MoneyMinor"][];
         };
@@ -4930,6 +5052,11 @@ export interface components {
             invoiceId?: string | null;
             failureCode?: string | null;
             failureMessage?: string | null;
+            /**
+             * Format: date-time
+             * @description While a consumer can still cancel this top-up within 14 days, the last moment to do so. Null when that right does not apply, was given up or has ended.
+             */
+            cancelUntil?: string | null;
             /**
              * Format: date-time
              * @description When the customer gave up the 14-day right to cancel this top-up, or null when the right applies.
@@ -5221,6 +5348,11 @@ export interface components {
             currentPeriodEnd: string;
             /** Format: date-time */
             nextRenewalAt?: string | null;
+            /**
+             * Format: date-time
+             * @description While a consumer can still cancel within 14 days, the last moment to do so. Null when that right does not apply or has ended.
+             */
+            cancelUntil?: string | null;
             pendingChange?: {
                 planCode?: string | null;
                 quantity?: number | null;
@@ -5298,6 +5430,11 @@ export interface components {
             hostname: string;
             /** @enum {string} */
             status: "PROVISIONING" | "RUNNING" | "STOPPED" | "SUSPENDED" | "REBUILDING" | "UPGRADING" | "ERROR" | "DELETED";
+            /**
+             * Format: date-time
+             * @description Set while the location of this server is unavailable. `status` is then the last known state, and actions on the server answer 503 `region_unavailable` until the location is back.
+             */
+            locationUnavailableSince?: string | null;
             /**
              * @description Billing lifecycle: ENDING = cancelled at period end.
              * @enum {string}
@@ -5895,6 +6032,11 @@ export interface operations {
                     email: string;
                     /** @description Bot check token. */
                     turnstileToken: string;
+                    /**
+                     * @description Language of the page, for the emailed code. Without it, the `Accept-Language` header decides.
+                     * @enum {string}
+                     */
+                    locale?: "en" | "pt-BR";
                 };
             };
         };
@@ -5954,6 +6096,8 @@ export interface operations {
                      * @enum {string}
                      */
                     locale?: "en" | "pt-BR";
+                    /** @description Token of an offer link the person came from. An open offer lets a new person in while sign-up is limited. Ignored for existing accounts and when the offer does not apply. */
+                    offerToken?: string;
                 };
             };
         };
@@ -6037,6 +6181,8 @@ export interface operations {
                      * @enum {string}
                      */
                     locale?: "en" | "pt-BR";
+                    /** @description Token of an offer link the person came from. An open offer lets a new person in while sign-up is limited. Ignored for existing accounts and when the offer does not apply. */
+                    offerToken?: string;
                 };
             };
         };
@@ -6121,6 +6267,8 @@ export interface operations {
                      * @enum {string}
                      */
                     locale?: "en" | "pt-BR";
+                    /** @description Token of an offer link the person came from. An open offer lets a new person in while sign-up is limited. Ignored for existing accounts and when the offer does not apply. */
+                    offerToken?: string;
                 };
             };
         };
@@ -8465,6 +8613,7 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     planCode: "sbx.payg" | "sbx.builder" | "sbx.scale";
+                    startNow?: components["schemas"]["StartNow"];
                 };
             };
         };
@@ -9067,6 +9216,10 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "startNow": {
+                     *         "applies": true,
+                     *         "wordingVersion": "start-now-2027-01"
+                     *       },
                      *       "banner": "low_balance",
                      *       "state": "LOW",
                      *       "actionUrl": "/billing"
@@ -9077,6 +9230,13 @@ export interface operations {
                         banner?: "suspended" | "closing" | "frozen" | "depleted" | "recharge_needs_approval" | "unpaid_invoice" | "low_balance" | null;
                         /** @enum {string} */
                         state: "OK" | "LOW" | "ZERO_GRACE" | "DEPLETED";
+                        /** @description The consent to start a paid service at once. */
+                        startNow: {
+                            /** @description True for personal accounts: a new order needs `startNow`. For a change of a subscription, `Subscription.cancelUntil` decides. */
+                            applies: boolean;
+                            /** @description Version to send as `startNow.wordingVersion` with an order. */
+                            wordingVersion: string;
+                        };
                         actionUrl?: string | null;
                     };
                 };
@@ -10489,6 +10649,7 @@ export interface operations {
                  */
                 "application/json": {
                     quantity: number;
+                    startNow?: components["schemas"]["StartNow"];
                 };
             };
         };
@@ -10619,6 +10780,7 @@ export interface operations {
                     location: string;
                     /** @description Attach to this server at once. */
                     vmId?: string | null;
+                    startNow?: components["schemas"]["StartNow"];
                 };
             };
         };
@@ -10657,6 +10819,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     releaseExtraIp: {
@@ -10757,6 +10920,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     detachExtraIp: {
@@ -10810,6 +10974,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listFirewalls: {
@@ -11353,6 +11518,89 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token from the offer link. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    acceptOffer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Token from the offer link. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "password": "Correct-horse-1"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description Root or Administrator password. Required for Windows. */
+                    password?: string;
+                    sshKeyIds?: string[];
+                    /** @description Used only when the offer has no host name. */
+                    hostname?: string;
+                    /** @description Must be true for Windows. */
+                    acceptWindowsByol?: boolean;
+                    startNow?: components["schemas"]["StartNow"];
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            402: components["responses"]["PaymentRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     acceptInvitation: {
         parameters: {
             query?: never;
@@ -11634,6 +11882,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteIso: {
@@ -11669,6 +11918,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listLocations: {
@@ -11901,6 +12151,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getNetwork: {
@@ -11980,6 +12231,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     attachNetwork: {
@@ -12093,6 +12345,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     detachNetwork: {
@@ -12206,6 +12459,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getOnboarding: {
@@ -15016,6 +15270,7 @@ export interface operations {
                     };
                     /** @description Required true for Windows images. */
                     acceptWindowsByol?: boolean;
+                    startNow?: components["schemas"]["StartNow"];
                 };
             };
         };
@@ -15153,7 +15408,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    startNow?: components["schemas"]["StartNow"];
+                };
+            };
+        };
         responses: {
             /** @description Success. */
             202: {
@@ -15234,6 +15495,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listVmPlans: {
@@ -15497,6 +15759,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     updateVm: {
@@ -15768,6 +16031,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     resetVmPassword: {
@@ -15825,6 +16089,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     resizeVm: {
@@ -15855,6 +16120,7 @@ export interface operations {
                     planCode: string;
                     /** @description Must be true; the server restarts. */
                     confirmRestart: boolean;
+                    startNow?: components["schemas"]["StartNow"];
                 };
             };
         };
@@ -15938,6 +16204,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     restartVm: {
@@ -16036,6 +16303,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     startVm: {
@@ -16134,6 +16402,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     stopVm: {
@@ -16244,6 +16513,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     setBackupAddOn: {
@@ -16271,6 +16541,7 @@ export interface operations {
                  */
                 "application/json": {
                     enabled: boolean;
+                    startNow?: components["schemas"]["StartNow"];
                 };
             };
         };
@@ -16341,6 +16612,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listVmBackups: {
@@ -16449,6 +16721,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteVmBackup: {
@@ -16486,6 +16759,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     restoreVmBackup: {
@@ -16597,6 +16871,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getVmBandwidth: {
@@ -16769,6 +17044,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     setVmFirewalls: {
@@ -16980,6 +17256,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     unmountIso: {
@@ -17078,6 +17355,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getVmMetrics: {
@@ -17144,6 +17422,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     uncancelVm: {
@@ -17336,6 +17615,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteVmSnapshot: {
@@ -17373,6 +17653,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     rollbackVmSnapshot: {
@@ -17484,6 +17765,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getLegalStatus: {
