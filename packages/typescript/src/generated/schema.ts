@@ -11493,18 +11493,16 @@ export interface operations {
                      *       },
                      *       {
                      *         "id": "clx9p3k2m0112img8h4f6t7a",
-                     *         "slug": "starter-coolify",
-                     *         "name": "Coolify",
+                     *         "slug": "wg-easy",
+                     *         "name": "wg-easy",
                      *         "kind": "STARTER",
                      *         "osFamily": "LINUX",
-                     *         "version": "4",
+                     *         "version": "15.5.0",
                      *         "byol": false,
-                     *         "minDiskGb": 30,
+                     *         "minDiskGb": 10,
                      *         "defaultPorts": [
-                     *           "22/tcp",
-                     *           "80/tcp",
-                     *           "443/tcp",
-                     *           "8000/tcp"
+                     *           "51820/udp",
+                     *           "51821/tcp"
                      *         ],
                      *         "notice": "Starter image, unmanaged. We cover the server, not the software on it."
                      *       }
