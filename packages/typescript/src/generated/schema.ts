@@ -79,9 +79,29 @@ export interface paths {
         put?: never;
         /**
          * Complete Google or GitHub sign-in
-         * @description Called by the dashboard's /auth/callback page with the code and state it received. It works only in the browser that started the sign-in, which holds a cookie from the authorize call; otherwise 400 `invalid_request` with `details.reason` `unknown_state`.
+         * @description Called by the dashboard's /auth/callback page with the code and state it received. It works only in the browser that started the sign-in, which holds a cookie from the authorize call; otherwise 400 `invalid_request` with `details.reason` `unknown_state`. When the address of the person must be confirmed first, a 6-digit code is emailed and the answer is 403 `email_not_verified` with `details.reason` `code_sent`, `details.verificationId` and `details.email`; finish with `POST /auth/oauth/verify-email`.
          */
         post: operations["completeOAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oauth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the email address of a Google or GitHub sign-in
+         * @description Finishes a sign-in that `POST /auth/oauth/callback` answered with 403 `email_not_verified` and `details.reason` `code_sent`. It works once, for 10 minutes, and only in the browser that started the sign-in. Errors: 400 `invalid_code`, `code_expired` (start the sign-in again), or `invalid_request` with `details.reason` `unknown_verification`.
+         */
+        post: operations["verifyOAuthEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -998,6 +1018,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/price-book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get all prices
+         * @description Every public price in force, in all currencies: usage rates in major units per block, plan prices in minor units, included minutes, and the Cloud VM plans on sale.
+         */
+        get: operations["getPriceBook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/rates": {
         parameters: {
             query?: never;
@@ -1152,7 +1192,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel at period end
-         * @description Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund; a consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
+         * @description Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund. A subscription whose current period is not paid ends at once and its open invoice is voided. A consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1174,7 +1214,15 @@ export interface paths {
         };
         /**
          * Preview the 14-day cancellation
-         * @description What a consumer gets back for cancelling now: the days not used, by whole days. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+         * @description What a consumer gets back for cancelling now. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+         *
+         *     - **Sandbox plans:** the price paid minus the included credit already used, whatever the day. An upgrade in the same period counts with its own price and credit.
+         *     - **CI slots:** the price paid minus the larger of two shares: the days used, or the included job-minutes used.
+         *     - **Cloud VMs and extra addresses:** the price paid minus the days used. Backups and upgrades added later count from the day they were added.
+         *
+         *     Every day that has started counts as a full day, and at least one day is kept.
+         *
+         *     The refund is never below zero and never above the price paid. Usage recorded so far is charged first, so the amount here is the amount refunded if nothing more is used. Promotional and trial credit is never paid out.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1184,7 +1232,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel within 14 days with a refund
-         * @description Ends the service now and refunds the unused days to the original payment method within 14 days. Repeating the request returns the same cancellation. Errors: 409 `invalid_state` when the right does not apply, 409 `conflict` with `details.reason: refund_changed` when the refund is now lower than `expectedRefundMinor`.
+         * @description Ends the service now and refunds the unused part to the original payment method within 14 days, by the rule in `GET /billing/subscriptions/{subscriptionId}/cancellation`. The rest of a plan's included credit is removed. Usage from before the cancellation that is recorded later is charged to the balance, which can go below zero. Repeating the request returns the same cancellation. Errors: 409 `invalid_state` when the right does not apply, 409 `conflict` with `details.reason: refund_changed` when the refund is now lower than `expectedRefundMinor`.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1394,7 +1442,9 @@ export interface paths {
         put?: never;
         /**
          * Start connecting a GitHub organization
-         * @description Needs a verified card and accepted beta terms (403 `card_verification_required`, `beta_terms_required`). Errors: 409 `github_already_connected`.
+         * @description Returns the GitHub address to open in the browser. Without `install` it is a sign-in: GitHub then tells which organizations have the app already, and the dashboard asks which one to connect (`GET /ci/github/choices`). When none has it, the browser goes on to the install page. The address works once, in the same browser session, for 15 minutes.
+         *
+         *     Needs a verified card and accepted beta terms (403 `card_verification_required`, `beta_terms_required`). Errors: 409 `github_already_connected`.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1416,11 +1466,59 @@ export interface paths {
         };
         /**
          * GitHub setup callback
-         * @description Browser redirect target configured as the GitHub App setup URL. Not called by clients.
+         * @description Browser redirect target configured as the GitHub App callback URL. Not called by clients.
          */
         get: operations["githubSetupCallback"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ci/github/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the GitHub organizations to choose from
+         * @description The GitHub organizations that have the app, as GitHub listed them for you at the sign-in that `POST /ci/github/connect` started. Empty when there was no sign-in in this browser session, or 15 minutes after its start.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["listGithubChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ci/github/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect one of the listed GitHub organizations
+         * @description Takes only an installation from `GET /ci/github/choices` with the state `available`. Errors: 400 `invalid_request` when the list expired, 409 `github_already_connected`.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["linkGithubInstallation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1881,7 +1979,9 @@ export interface paths {
         get?: never;
         /**
          * Set reverse DNS
-         * @description Set to null to restore the default. The name should resolve forward to the address.
+         * @description **Coming soon:** until reverse DNS opens, setting a name answers 404 `not_available`.
+         *
+         *     Set to null to restore the default. The name should resolve forward to the address.
          *
          *     **Auth:** session, or API key with scope `network:write`.
          *
@@ -2689,7 +2789,9 @@ export interface paths {
         };
         /**
          * Get sandbox logs
-         * @description **Auth:** session, or API key with scope `sandboxes:read`.
+         * @description What happened in the sandbox: commands, their results and problems. Newest first, kept for 7 days.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:read`.
          *
          *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
          */
@@ -2711,7 +2813,9 @@ export interface paths {
         };
         /**
          * Get CPU, memory and disk samples
-         * @description **Auth:** session, or API key with scope `sandboxes:read`.
+         * @description The current sample of a running sandbox. There is no history: `samples` has one entry, or none when the sandbox does not run or the range is in the past.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:read`.
          *
          *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
          */
@@ -2772,6 +2876,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/{sandboxId}/preview-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a preview link for a browser
+         * @description For a private preview, the URL carries a temporary token for this sandbox and this port. The first visit exchanges it for a cookie and removes it from the address. Anyone with the link can open the preview until `expiresAt`. A public preview gets its plain URL. Errors: 409 `invalid_state` when the sandbox does not run.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:write`.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["createSandboxPreviewLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sandboxes/{sandboxId}/resume": {
         parameters: {
             query?: never;
@@ -2783,7 +2911,7 @@ export interface paths {
         put?: never;
         /**
          * Resume a sandbox
-         * @description Runs the same balance and cap checks as create.
+         * @description Runs the same balance and cap checks as create. Errors: 409 `invalid_state`, with `details.reason` `abuse_review` while we review unusual activity.
          *
          *     **Auth:** session, or API key with scope `sandboxes:write`.
          *
@@ -3044,7 +3172,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a server now
-         * @description No refund for the rest of the period. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
+         * @description No refund for the rest of the period, except for a consumer within 14 days of the purchase, who gets the unused days back. Every day that has started counts as used, at least one. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
          *
          *     **Auth:** session, or API key with scope `vms:write`.
          *
@@ -3236,7 +3364,7 @@ export interface paths {
         get?: never;
         /**
          * Turn daily backups on or off
-         * @description +20% of the plan price, locked at purchase. Turning on charges the prorated rest of the period; turning off takes effect at period end and deletes restore points then.
+         * @description Costs a percentage of the server's own monthly price (`backupPercent` in the price book), locked at purchase. Turning on charges the prorated rest of the period; turning off takes effect at period end and deletes restore points then.
          *
          *     **Auth:** session, or API key with scope `backups:write`.
          *
@@ -3361,7 +3489,9 @@ export interface paths {
         put?: never;
         /**
          * Cancel at end of period
-         * @description **Auth:** session, or API key with scope `vms:write`.
+         * @description The server runs to the end of the paid period. A server whose current period is not paid ends at once.
+         *
+         *     **Auth:** session, or API key with scope `vms:write`.
          *
          *     **Roles:** `owner`, `admin`, `developer`.
          */
@@ -3691,7 +3821,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a contract or top-up (withdrawal button)
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff.
+         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff. For top-ups only: a plan, CI slot or Cloud VM is cancelled with `POST /billing/subscriptions/{subscriptionId}/cancellation`, which refunds the price paid less the part used.
          */
         post: operations["createWithdrawal"];
         delete?: never;
@@ -3898,6 +4028,26 @@ export interface paths {
          *     **Roles:** `owner`, `admin`.
          */
         post: operations["startIdentityCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which products accept new starts
+         * @description False while staff have switched new starts of a product off.
+         */
+        get: operations["listOpenProducts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4246,7 +4396,22 @@ export interface components {
             /** @enum {string} */
             preferredLocale?: "en" | "pt-BR";
         };
+        CiGithubChoice: {
+            installationId: string;
+            /** @description Name of the GitHub organization. */
+            accountLogin: string;
+            /**
+             * @description Only `available` can be connected. `connected_elsewhere` is used by another VMArea organization, `not_admin` needs an owner of the GitHub organization, `suspended` was suspended on GitHub.
+             * @enum {string}
+             */
+            state: "available" | "connected_elsewhere" | "not_admin" | "suspended";
+        };
         CiCache: {
+            /**
+             * @description The cache is made by itself after GitHub is connected. `preparing` takes a few minutes. `failed` means it is late; VMArea keeps trying. Jobs run in every state.
+             * @enum {string}
+             */
+            state?: "none" | "preparing" | "ready" | "failed";
             /** @description False until the organization has a VMArea cache. Then the other numbers are zero and jobs use GitHub's own cache. */
             available?: boolean;
             /** @description Integer number of bytes, as a string. */
@@ -4281,6 +4446,11 @@ export interface components {
                 betaTermsAccepted: boolean;
                 /** @enum {string} */
                 hold: "none" | "review" | "hold";
+                /**
+                 * @description Why new pay-as-you-go jobs wait at GitHub. Null when they can start or another field says why not.
+                 * @enum {string|null}
+                 */
+                paygBlocked?: "insufficient_balance" | "spend_cap" | "spend_limit" | null;
             };
         };
         CiJob: {
@@ -4307,6 +4477,7 @@ export interface components {
             /** Format: date-time */
             endedAt?: string | null;
             billedSeconds: number;
+            /** @description Pay-as-you-go cost. For a job on a flat slot, only the part above the included minutes; null when there is none. */
             cost?: components["schemas"]["MoneyDecimal"] | null;
             imageVersion?: string | null;
         };
@@ -4354,12 +4525,23 @@ export interface components {
             price: components["schemas"]["MoneyMinor"];
             /** @description Job-minutes of this size included per slot per billing period; minutes above that are charged at pay-as-you-go rates. */
             includedJobMinutes?: number;
+            /** @description Included job-minutes of all slots of this size in the current billing period, and how many are used. Null without a slot. */
+            minutes?: {
+                includedMinutes: number;
+                usedMinutes: number;
+                /**
+                 * Format: date-time
+                 * @description Start of the billing period.
+                 */
+                since: string;
+            } | null;
             quantity: number;
             maxQuantity: number;
             inUse: number;
             subscriptionId?: string | null;
             /** Format: date-time */
             nextRenewalAt?: string | null;
+            /** @description Slots from the next renewal when a reduction or a cancellation is planned, 0 when they all end. Null when nothing changes. */
             pendingQuantity?: number | null;
         };
         ClosurePreview: {
@@ -4379,7 +4561,7 @@ export interface components {
             refundable: components["schemas"]["MoneyMinor"];
             /** @description Payment processing cost of the refund. Business customers only; zero for consumers. */
             fee: components["schemas"]["MoneyMinor"];
-            /** @description Unused days of subscriptions bought by a consumer within the last 14 days. Included in `refundable`. */
+            /** @description Unused part of subscriptions bought by a consumer within the last 14 days, by the rule of the 14-day cancellation. Included in `refundable`. */
             statutoryRefund: components["schemas"]["MoneyMinor"];
             /** @description What the balance does not cover. */
             owed: components["schemas"]["MoneyMinor"];
@@ -4422,8 +4604,15 @@ export interface components {
              */
             until: string;
             paid: components["schemas"]["MoneyMinor"];
-            /** @description Price of the days used, which is kept. */
+            /** @description The part that is kept. For a plan, the included credit used; for Cloud VMs and extra addresses, the started days; for CI slots, the larger of the started days and the included minutes used. */
             used: components["schemas"]["MoneyMinor"];
+            /**
+             * @description What `used` pays for: started days, the included credit of a plan, or the included minutes of CI slots. Null when the right does not apply.
+             * @enum {string|null}
+             */
+            usedBasis?: "days" | "credit" | "minutes" | null;
+            /** @description Started days since the purchase, at least 1. */
+            usedDays?: number | null;
             /** @description Goes back to the original payment method. */
             refund: components["schemas"]["MoneyMinor"];
             /** @description Goes back to the account balance, because service credit paid it. */
@@ -4481,6 +4670,9 @@ export interface components {
             id: string;
             name: string;
             planCode: string;
+            vcpu?: number;
+            memoryMib?: number;
+            diskGb?: number;
             location: string;
             /** Format: date-time */
             deletedAt: string;
@@ -4513,6 +4705,8 @@ export interface components {
             vmIds: string[];
             /** @enum {string} */
             syncState: "in_sync" | "pending" | "failed";
+            /** @description Places in `rules`, starting at 0, of rules that are not in force because a server could not take them. All other rules are. */
+            refusedRules?: number[];
             /** Format: date-time */
             createdAt: string;
         };
@@ -4523,7 +4717,7 @@ export interface components {
             action: "accept" | "drop";
             /** @enum {string} */
             protocol: "tcp" | "udp" | "icmp" | "any";
-            /** @description Port or range, e.g. 22 or 8000-8100. */
+            /** @description Port from 1 to 65535, or a range such as `8000-8100`. A range written `8000:8100` is accepted too; answers always use the hyphen. */
             port?: string | null;
             sourceIps: string[];
             destIps: string[];
@@ -4565,6 +4759,8 @@ export interface components {
         Invoice: {
             /** @description Opaque identifier. */
             id: string;
+            /** @description Short name to show to people, such as `20261221-4F6T7A` (billing date and the end of the id). It is also on the PDF. Invoices have no running number. */
+            reference?: string;
             /** @enum {string} */
             kind: "PURCHASE" | "RENEWAL" | "PRORATION" | "MIGRATED_DEBT";
             /** @enum {string} */
@@ -4607,6 +4803,19 @@ export interface components {
             vmId?: string | null;
             reverseDns?: string | null;
             price?: components["schemas"]["MoneyMinor"] | null;
+            /** @description Set while the invoice of an extra address is overdue. The address keeps working until the `delete` step takes it back. */
+            unpaid?: {
+                /** @description Opaque identifier. */
+                invoiceId: string;
+                amountDue: components["schemas"]["MoneyMinor"];
+                /**
+                 * @description `warning` is the final reminder, `delete` the day the address is taken back.
+                 * @enum {string}
+                 */
+                nextStep: "warning" | "delete";
+                /** Format: date-time */
+                nextStepAt: string;
+            } | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4634,6 +4843,8 @@ export interface components {
             name: string;
             countryCode: string;
             available: boolean;
+            /** @description Monthly price of an extra IPv4 address here, one entry per currency it is sold in. */
+            extraIpv4Prices?: components["schemas"]["MoneyMinor"][];
         };
         Member: {
             /** @description Opaque identifier. */
@@ -4787,6 +4998,38 @@ export interface components {
          * @example SBX
          */
         ProductScope: string;
+        /** @description One amount per currency: major units for usage rates and examples, minor units for plan prices. */
+        PriceSet: {
+            USD: string;
+            EUR: string;
+            GBP: string;
+        };
+        PriceBook: {
+            currencies: components["schemas"]["Currency"][];
+            rates: {
+                meter: string;
+                blockSize: number;
+                prices: components["schemas"]["PriceSet"];
+            }[];
+            plans: {
+                code: string;
+                prices: components["schemas"]["PriceSet"];
+            }[];
+            included: {
+                code: string;
+                minutes: string;
+            }[];
+            backupPercent: number;
+            vmPlans: {
+                code: string;
+                name: string;
+                family: string;
+                vcpu: number;
+                ramMb: number;
+                diskGb: number;
+                bandwidthGb: number;
+            }[];
+        };
         RateCard: {
             currency: components["schemas"]["Currency"];
             version: number;
@@ -4851,6 +5094,11 @@ export interface components {
             accruedCost: components["schemas"]["MoneyDecimal"];
             /** @enum {string|null} */
             pauseReason?: "user" | "timeout" | "balance_depleted" | "spend_cap" | "abuse_review" | null;
+            /**
+             * Format: date-time
+             * @description When a paused sandbox is deleted if it is not resumed. Null while it is not paused.
+             */
+            retainUntil?: string | null;
         };
         SandboxPage: {
             data: components["schemas"]["Sandbox"][];
@@ -5074,6 +5322,8 @@ export interface components {
                 networkId: string;
                 ip: string;
             } | null;
+            /** @description Private networks this server can join now. A network works only between servers on the same machine, so a network in the same location can be missing here. Empty while the server is on a network. */
+            joinableNetworkIds?: string[];
             firewallIds: string[];
             backupAddOn: boolean;
             protected: boolean;
@@ -5699,6 +5949,11 @@ export interface operations {
                     /** Format: email */
                     email: string;
                     code: string;
+                    /**
+                     * @description Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+                     * @enum {string}
+                     */
+                    locale?: "en" | "pt-BR";
                 };
             };
         };
@@ -5777,6 +6032,95 @@ export interface operations {
                 "application/json": {
                     code: string;
                     state: string;
+                    /**
+                     * @description Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+                     * @enum {string}
+                     */
+                    locale?: "en" | "pt-BR";
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    /** @description `vma_session` HttpOnly, Secure, SameSite=Lax cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": "clx9p3k2m0001qz8h4f6t7b2n",
+                     *         "email": "ana@example.com",
+                     *         "name": "Ana Souza",
+                     *         "avatarUrl": null,
+                     *         "locale": "pt-BR",
+                     *         "emailVerified": true,
+                     *         "createdAt": "2026-12-21T09:14:03Z"
+                     *       },
+                     *       "activeOrgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *       "orgs": [
+                     *         {
+                     *           "orgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *           "name": "Souza Labs",
+                     *           "role": "owner"
+                     *         }
+                     *       ],
+                     *       "expiresAt": "2026-12-28T09:14:03Z",
+                     *       "stepUpValidUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The email address must be confirmed (`email_not_verified`), the account is suspended, single sign-on or another sign-in step is required, or `signup_closed`, when no account exists and new sign-ups are refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    verifyOAuthEmail: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "verificationId": "3vYx0Q2mT8kLr5Wb9ZcN1dPf7HsJ4uEa",
+                 *       "code": "482913"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The `details.verificationId` of the callback answer. */
+                    verificationId: string;
+                    code: string;
+                    /**
+                     * @description Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+                     * @enum {string}
+                     */
+                    locale?: "en" | "pt-BR";
                 };
             };
         };
@@ -8376,6 +8720,28 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getPriceBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceBook"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getRateCard: {
         parameters: {
             query?: {
@@ -9530,7 +9896,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Go straight to the install page, for a GitHub organization that does not have the app yet. */
+                    install?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description Success. */
             200: {
@@ -9540,7 +9913,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "installUrl": "https://github.com/apps/vmarea-runners/installations/new?state=gh_st_8Kq2",
+                     *       "installUrl": "https://github.com/login/oauth/authorize?client_id=Iv1.8a61f9b3a7aba766&state=gh_st_8Kq2",
                      *       "expiresAt": "2026-12-21T12:15:00Z"
                      *     }
                      */
@@ -9564,7 +9937,7 @@ export interface operations {
     githubSetupCallback: {
         parameters: {
             query?: {
-                /** @description From GitHub. Missing after a sign-in that connects an earlier installation again, and when a member only requested the installation from the owners. */
+                /** @description From GitHub. Missing after a sign-in, and when a member only requested the installation from the owners. */
                 installation_id?: number;
                 /** @description From GitHub. */
                 setup_action?: string;
@@ -9579,7 +9952,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirects to the dashboard `/ci` page, with `?error=<code>` on failure (e.g. `github_personal_account`, or `github_approval_pending` when a GitHub organization owner still has to approve). */
+            /** @description Redirects to the dashboard page of CI runners with `?connected=1`, with `?choose=1` when the person has to choose an installation, or to GitHub's install page when there is none. With `?error=<code>` on failure (e.g. `github_personal_account`, or `github_approval_pending` when a GitHub organization owner still has to approve). */
             302: {
                 headers: {
                     /** @description Redirect target. */
@@ -9589,6 +9962,89 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listGithubChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "installationId": "58123456",
+                     *           "accountLogin": "souza-labs",
+                     *           "state": "available"
+                     *         }
+                     *       ],
+                     *       "expiresAt": "2026-12-21T12:15:00Z"
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["CiGithubChoice"][];
+                        /** Format: date-time */
+                        expiresAt: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    linkGithubInstallation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "installationId": "58123456"
+                 *     }
+                 */
+                "application/json": {
+                    installationId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected. No content. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
@@ -11411,7 +11867,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     location: string;
-                    /** @description Default 10.x.0.0/24, picked for you. */
+                    /** @description A private range from /16 to /28. Default 10.x.0.0/24, picked for you. */
                     cidr?: string | null;
                 };
             };
@@ -13899,6 +14355,72 @@ export interface operations {
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["Unavailable"];
+        };
+    };
+    createSandboxPreviewLink: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the sandbox. */
+                sandboxId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "port": 8000,
+                 *       "expiresInSeconds": 3600
+                 *     }
+                 */
+                "application/json": {
+                    port: number;
+                    /** @default 3600 */
+                    expiresInSeconds?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "url": "https://8000-i3k9x0q2m4t7v1c8b6n5.vmarea.app/?vma_preview=v1.1798034400.q0Zk3uTn",
+                     *       "public": false,
+                     *       "expiresAt": "2026-12-23T15:20:00Z"
+                     *     }
+                     */
+                    "application/json": {
+                        url: string;
+                        public: boolean;
+                        /**
+                         * Format: date-time
+                         * @description Null for a public preview.
+                         */
+                        expiresAt: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
         };
     };
     resumeSandbox: {
@@ -17708,6 +18230,32 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOpenProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sandboxes: boolean;
+                        ci: boolean;
+                        vms: boolean;
+                    };
+                };
+            };
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };

@@ -168,11 +168,15 @@ class Image(_ImageRequired, total=False):
     notice: Optional[str]
 
 
-class Location(TypedDict):
+class _LocationRequired(TypedDict):
     code: str
     name: str
     countryCode: str
     available: bool
+
+
+class Location(_LocationRequired, total=False):
+    extraIpv4Prices: List[MoneyMinor]
 
 
 Meter = str
@@ -234,6 +238,7 @@ class Sandbox(_SandboxRequired, total=False):
     pausedAt: Optional[str]
     endsAt: Optional[str]
     pauseReason: Optional[Literal['user', 'timeout', 'balance_depleted', 'spend_cap', 'abuse_review']]
+    retainUntil: Optional[str]
 
 
 class SandboxLimitsLimits(TypedDict):
@@ -418,6 +423,7 @@ class _VmRequired(TypedDict):
 class Vm(_VmRequired, total=False):
     image: Optional[VmImage]
     privateNetwork: Optional[VmPrivateNetwork]
+    joinableNetworkIds: List[str]
     isoMounted: Optional[str]
     subscriptionId: Optional[str]
     nextRenewalAt: Optional[str]

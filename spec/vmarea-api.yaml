@@ -11,7 +11,8 @@ info:
     ## Authentication
     - **Dashboard:** `vma_session` HttpOnly cookie set by the `/auth/*` endpoints. The active organization is part of
       the session (`PUT /auth/session/org`). Browser requests that mutate state must also send `X-CSRF-Token`
-      (double-submit of the `vma_csrf` cookie).
+      (double-submit of the `vma_csrf` cookie). Every answer to a signed-in browser carries the token in the
+      `X-CSRF-Token` response header.
     - **API keys:** `Authorization: Bearer vma_live_<32 base62>`. A key belongs to one organization and carries scopes.
       Operations list accepted scopes in `x-scopes`; a key without one of them gets 403 `insufficient_scope`.
       Operations without `x-scopes` are session only (403 `session_required`).
@@ -255,6 +256,12 @@ paths:
                 code:
                   type: string
                   pattern: ^\d{6}$
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - pt-BR
+                  description: Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
               required:
                 - email
                 - code
@@ -312,7 +319,7 @@ paths:
       tags:
         - Auth
       security: []
-      description: Called by the dashboard's /auth/callback page with the code and state it received. It works only in the browser that started the sign-in, which holds a cookie from the authorize call; otherwise 400 `invalid_request` with `details.reason` `unknown_state`.
+      description: Called by the dashboard's /auth/callback page with the code and state it received. It works only in the browser that started the sign-in, which holds a cookie from the authorize call; otherwise 400 `invalid_request` with `details.reason` `unknown_state`. When the address of the person must be confirmed first, a 6-digit code is emailed and the answer is 403 `email_not_verified` with `details.reason` `code_sent`, `details.verificationId` and `details.email`; finish with `POST /auth/oauth/verify-email`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -326,12 +333,98 @@ paths:
                   type: string
                 state:
                   type: string
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - pt-BR
+                  description: Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
               required:
                 - code
                 - state
             example:
               code: 01JF8Y7...
               state: st_7Hq2
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                user:
+                  id: clx9p3k2m0001qz8h4f6t7b2n
+                  email: ana@example.com
+                  name: Ana Souza
+                  avatarUrl: null
+                  locale: pt-BR
+                  emailVerified: true
+                  createdAt: '2026-12-21T09:14:03Z'
+                activeOrgId: clx9p3k2m0002orgq8h4f6t7b
+                orgs:
+                  - orgId: clx9p3k2m0002orgq8h4f6t7b
+                    name: Souza Labs
+                    role: owner
+                expiresAt: '2026-12-28T09:14:03Z'
+                stepUpValidUntil: null
+          headers:
+            Set-Cookie:
+              description: '`vma_session` HttpOnly, Secure, SameSite=Lax cookie.'
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The email address must be confirmed (`email_not_verified`), the account is suspended, single sign-on or another sign-in step is required, or `signup_closed`, when no account exists and new sign-ups are refused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/oauth/verify-email:
+    post:
+      operationId: verifyOAuthEmail
+      summary: Confirm the email address of a Google or GitHub sign-in
+      tags:
+        - Auth
+      security: []
+      description: 'Finishes a sign-in that `POST /auth/oauth/callback` answered with 403 `email_not_verified` and `details.reason` `code_sent`. It works once, for 10 minutes, and only in the browser that started the sign-in. Errors: 400 `invalid_code`, `code_expired` (start the sign-in again), or `invalid_request` with `details.reason` `unknown_verification`.'
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                verificationId:
+                  type: string
+                  pattern: ^[\w-]{32}$
+                  description: The `details.verificationId` of the callback answer.
+                code:
+                  type: string
+                  pattern: ^\d{6}$
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - pt-BR
+                  description: Language of the page. Used for the first sign-in, for the account and the name of its organization. Without it, the `Accept-Language` header decides.
+              required:
+                - verificationId
+                - code
+            example:
+              verificationId: 3vYx0Q2mT8kLr5Wb9ZcN1dPf7HsJ4uEa
+              code: '482913'
       responses:
         '200':
           description: Success.
@@ -3135,6 +3228,25 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /billing/price-book:
+    get:
+      operationId: getPriceBook
+      summary: Get all prices
+      tags:
+        - Billing
+      security: []
+      description: 'Every public price in force, in all currencies: usage rates in major units per block, plan prices in minor units, included minutes, and the Cloud VM plans on sale.'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceBook'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /billing/rates:
     get:
       operationId: getRateCard
@@ -3704,7 +3816,7 @@ paths:
         - admin
         - billing
       description: |-
-        Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund; a consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
+        Sandbox plans and CI slots. Cloud VMs are cancelled with `POST /vms/{vmId}/cancel`. The service runs to the end of the paid period without a refund. A subscription whose current period is not paid ends at once and its open invoice is voided. A consumer within 14 days of the purchase can use `POST /billing/subscriptions/{subscriptionId}/cancellation` instead.
 
         **Auth:** dashboard session only.
 
@@ -3777,7 +3889,15 @@ paths:
         - admin
         - billing
       description: |-
-        What a consumer gets back for cancelling now: the days not used, by whole days. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+        What a consumer gets back for cancelling now. Applies to Cloud VMs, plans and CI slots for 14 days after the purchase, not to renewals.
+
+        - **Sandbox plans:** the price paid minus the included credit already used, whatever the day. An upgrade in the same period counts with its own price and credit.
+        - **CI slots:** the price paid minus the larger of two shares: the days used, or the included job-minutes used.
+        - **Cloud VMs and extra addresses:** the price paid minus the days used. Backups and upgrades added later count from the day they were added.
+
+        Every day that has started counts as a full day, and at least one day is kept.
+
+        The refund is never below zero and never above the price paid. Usage recorded so far is charged first, so the amount here is the amount refunded if nothing more is used. Promotional and trial credit is never paid out.
 
         **Auth:** dashboard session only.
 
@@ -3824,7 +3944,7 @@ paths:
         - admin
         - billing
       description: |-
-        Ends the service now and refunds the unused days to the original payment method within 14 days. Repeating the request returns the same cancellation. Errors: 409 `invalid_state` when the right does not apply, 409 `conflict` with `details.reason: refund_changed` when the refund is now lower than `expectedRefundMinor`.
+        Ends the service now and refunds the unused part to the original payment method within 14 days, by the rule in `GET /billing/subscriptions/{subscriptionId}/cancellation`. The rest of a plan's included credit is removed. Usage from before the cancellation that is recorded later is charged to the balance, which can go below zero. Repeating the request returns the same cancellation. Errors: 409 `invalid_state` when the right does not apply, 409 `conflict` with `details.reason: refund_changed` when the refund is now lower than `expectedRefundMinor`.
 
         **Auth:** dashboard session only.
 
@@ -4501,6 +4621,8 @@ paths:
         - owner
         - admin
       description: |-
+        Returns the GitHub address to open in the browser. Without `install` it is a sign-in: GitHub then tells which organizations have the app already, and the dashboard asks which one to connect (`GET /ci/github/choices`). When none has it, the browser goes on to the install page. The address works once, in the same browser session, for 15 minutes.
+
         Needs a verified card and accepted beta terms (403 `card_verification_required`, `beta_terms_required`). Errors: 409 `github_already_connected`.
 
         **Auth:** dashboard session only.
@@ -4508,6 +4630,16 @@ paths:
         **Roles:** `owner`, `admin`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                install:
+                  type: boolean
+                  description: Go straight to the install page, for a GitHub organization that does not have the app yet.
       responses:
         '200':
           description: Success.
@@ -4526,7 +4658,7 @@ paths:
                   - installUrl
                   - expiresAt
               example:
-                installUrl: https://github.com/apps/vmarea-runners/installations/new?state=gh_st_8Kq2
+                installUrl: https://github.com/login/oauth/authorize?client_id=Iv1.8a61f9b3a7aba766&state=gh_st_8Kq2
                 expiresAt: '2026-12-21T12:15:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -4549,14 +4681,14 @@ paths:
       tags:
         - CI
       security: []
-      description: Browser redirect target configured as the GitHub App setup URL. Not called by clients.
+      description: Browser redirect target configured as the GitHub App callback URL. Not called by clients.
       parameters:
         - name: installation_id
           in: query
           required: false
           schema:
             type: integer
-          description: From GitHub. Missing after a sign-in that connects an earlier installation again, and when a member only requested the installation from the owners.
+          description: From GitHub. Missing after a sign-in, and when a member only requested the installation from the owners.
         - name: setup_action
           in: query
           required: false
@@ -4577,7 +4709,7 @@ paths:
           description: From GitHub.
       responses:
         '302':
-          description: Redirects to the dashboard `/ci` page, with `?error=<code>` on failure (e.g. `github_personal_account`, or `github_approval_pending` when a GitHub organization owner still has to approve).
+          description: Redirects to the dashboard page of CI runners with `?connected=1`, with `?choose=1` when the person has to choose an installation, or to GitHub's install page when there is none. With `?error=<code>` on failure (e.g. `github_personal_account`, or `github_approval_pending` when a GitHub organization owner still has to approve).
           headers:
             Location:
               description: Redirect target.
@@ -4585,6 +4717,109 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /ci/github/choices:
+    get:
+      operationId: listGithubChoices
+      summary: List the GitHub organizations to choose from
+      tags:
+        - CI
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        The GitHub organizations that have the app, as GitHub listed them for you at the sign-in that `POST /ci/github/connect` started. Empty when there was no sign-in in this browser session, or 15 minutes after its start.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CiGithubChoice'
+                  expiresAt:
+                    type:
+                      - string
+                      - 'null'
+                    format: date-time
+                required:
+                  - data
+                  - expiresAt
+              example:
+                data:
+                  - installationId: '58123456'
+                    accountLogin: souza-labs
+                    state: available
+                expiresAt: '2026-12-21T12:15:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /ci/github/link:
+    post:
+      operationId: linkGithubInstallation
+      summary: Connect one of the listed GitHub organizations
+      tags:
+        - CI
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        Takes only an installation from `GET /ci/github/choices` with the state `available`. Errors: 400 `invalid_request` when the list expired, 409 `github_already_connected`.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                installationId:
+                  type: string
+                  pattern: ^[1-9]\d{0,17}$
+              required:
+                - installationId
+            example:
+              installationId: '58123456'
+      responses:
+        '204':
+          description: Connected. No content.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -6250,6 +6485,8 @@ paths:
         - admin
         - developer
       description: |-
+        **Coming soon:** until reverse DNS opens, setting a name answers 404 `not_available`.
+
         Set to null to restore the default. The name should resolve forward to the address.
 
         **Auth:** session, or API key with scope `network:write`.
@@ -6691,7 +6928,7 @@ paths:
                   type:
                     - string
                     - 'null'
-                  description: Default 10.x.0.0/24, picked for you.
+                  description: A private range from /16 to /28. Default 10.x.0.0/24, picked for you.
               required:
                 - name
                 - location
@@ -9451,6 +9688,8 @@ paths:
         - developer
         - viewer
       description: |-
+        What happened in the sandbox: commands, their results and problems. Newest first, kept for 7 days.
+
         **Auth:** session, or API key with scope `sandboxes:read`.
 
         **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
@@ -9533,6 +9772,8 @@ paths:
         - developer
         - viewer
       description: |-
+        The current sample of a running sandbox. There is no history: `samples` has one entry, or none when the sandbox does not run or the range is in the past.
+
         **Auth:** session, or API key with scope `sandboxes:read`.
 
         **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
@@ -9751,6 +9992,98 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /sandboxes/{sandboxId}/preview-links:
+    post:
+      operationId: createSandboxPreviewLink
+      summary: Create a preview link for a browser
+      tags:
+        - Sandboxes
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - sandboxes:write
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        For a private preview, the URL carries a temporary token for this sandbox and this port. The first visit exchanges it for a cookie and removes it from the address. Anyone with the link can open the preview until `expiresAt`. A public preview gets its plain URL. Errors: 409 `invalid_state` when the sandbox does not run.
+
+        **Auth:** session, or API key with scope `sandboxes:write`.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: sandboxId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the sandbox.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                port:
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+                expiresInSeconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 28800
+                  default: 3600
+              required:
+                - port
+            example:
+              port: 8000
+              expiresInSeconds: 3600
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                  public:
+                    type: boolean
+                  expiresAt:
+                    type:
+                      - string
+                      - 'null'
+                    format: date-time
+                    description: Null for a public preview.
+                required:
+                  - url
+                  - public
+                  - expiresAt
+              example:
+                url: https://8000-i3k9x0q2m4t7v1c8b6n5.vmarea.app/?vma_preview=v1.1798034400.q0Zk3uTn
+                public: false
+                expiresAt: '2026-12-23T15:20:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /sandboxes/{sandboxId}/resume:
     post:
       operationId: resumeSandbox
@@ -9767,7 +10100,7 @@ paths:
         - admin
         - developer
       description: |-
-        Runs the same balance and cap checks as create.
+        Runs the same balance and cap checks as create. Errors: 409 `invalid_state`, with `details.reason` `abuse_review` while we review unusual activity.
 
         **Auth:** session, or API key with scope `sandboxes:write`.
 
@@ -11020,7 +11353,7 @@ paths:
         - admin
         - developer
       description: |-
-        No refund for the rest of the period. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
+        No refund for the rest of the period, except for a consumer within 14 days of the purchase, who gets the unused days back. Every day that has started counts as used, at least one. With the backup add-on the server can be restored for 14 days. Errors: 409 `protected`, 409 `vm_busy`. To stop renewal instead, use `POST /vms/{vmId}/cancel`.
 
         **Auth:** session, or API key with scope `vms:write`.
 
@@ -11826,7 +12159,7 @@ paths:
         - admin
         - developer
       description: |-
-        +20% of the plan price, locked at purchase. Turning on charges the prorated rest of the period; turning off takes effect at period end and deletes restore points then.
+        Costs a percentage of the server's own monthly price (`backupPercent` in the price book), locked at purchase. Turning on charges the prorated rest of the period; turning off takes effect at period end and deletes restore points then.
 
         **Auth:** session, or API key with scope `backups:write`.
 
@@ -12301,6 +12634,8 @@ paths:
         - admin
         - developer
       description: |-
+        The server runs to the end of the paid period. A server whose current period is not paid ends at once.
+
         **Auth:** session, or API key with scope `vms:write`.
 
         **Roles:** `owner`, `admin`, `developer`.
@@ -13526,7 +13861,7 @@ paths:
         - owner
         - admin
         - billing
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff.'
+      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff. For top-ups only: a plan, CI slot or Cloud VM is cancelled with `POST /billing/subscriptions/{subscriptionId}/cancellation`, which refunds the price paid less the part used.'
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -14089,6 +14424,36 @@ paths:
                     format: uri
                 required:
                   - url
+  /products:
+    get:
+      operationId: listOpenProducts
+      summary: Which products accept new starts
+      tags:
+        - Account
+      security: []
+      description: 'False while staff have switched new starts of a product off.'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sandboxes:
+                    type: boolean
+                  ci:
+                    type: boolean
+                  vms:
+                    type: boolean
+                required:
+                  - sandboxes
+                  - ci
+                  - vms
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     session:
@@ -15306,9 +15671,37 @@ components:
         - isBusiness
         - email
         - countryCode
+    CiGithubChoice:
+      type: object
+      properties:
+        installationId:
+          type: string
+        accountLogin:
+          type: string
+          description: Name of the GitHub organization.
+        state:
+          type: string
+          enum:
+            - available
+            - connected_elsewhere
+            - not_admin
+            - suspended
+          description: Only `available` can be connected. `connected_elsewhere` is used by another VMArea organization, `not_admin` needs an owner of the GitHub organization, `suspended` was suspended on GitHub.
+      required:
+        - installationId
+        - accountLogin
+        - state
     CiCache:
       type: object
       properties:
+        state:
+          type: string
+          enum:
+            - none
+            - preparing
+            - ready
+            - failed
+          description: The cache is made by itself after GitHub is connected. `preparing` takes a few minutes. `failed` means it is late; VMArea keeps trying. Jobs run in every state.
         available:
           type: boolean
           description: False until the organization has a VMArea cache. Then the other numbers are zero and jobs use GitHub's own cache.
@@ -15403,6 +15796,16 @@ components:
                 - none
                 - review
                 - hold
+            paygBlocked:
+              type:
+                - string
+                - 'null'
+              description: Why new pay-as-you-go jobs wait at GitHub. Null when they can start or another field says why not.
+              enum:
+                - insufficient_balance
+                - spend_cap
+                - spend_limit
+                - null
           required:
             - cardVerified
             - betaTermsAccepted
@@ -15493,6 +15896,7 @@ components:
         billedSeconds:
           type: integer
         cost:
+          description: Pay-as-you-go cost. For a job on a flat slot, only the part above the included minutes; null when there is none.
           oneOf:
             - $ref: '#/components/schemas/MoneyDecimal'
             - type: 'null'
@@ -15628,6 +16032,26 @@ components:
           type: integer
           minimum: 0
           description: Job-minutes of this size included per slot per billing period; minutes above that are charged at pay-as-you-go rates.
+        minutes:
+          type:
+            - object
+            - 'null'
+          description: Included job-minutes of all slots of this size in the current billing period, and how many are used. Null without a slot.
+          properties:
+            includedMinutes:
+              type: integer
+              minimum: 0
+            usedMinutes:
+              type: integer
+              minimum: 0
+            since:
+              type: string
+              format: date-time
+              description: Start of the billing period.
+          required:
+            - includedMinutes
+            - usedMinutes
+            - since
         quantity:
           type: integer
           minimum: 0
@@ -15648,6 +16072,7 @@ components:
           type:
             - integer
             - 'null'
+          description: Slots from the next renewal when a reduction or a cancellation is planned, 0 when they all end. Null when nothing changes.
       required:
         - size
         - price
@@ -15700,7 +16125,7 @@ components:
           description: Payment processing cost of the refund. Business customers only; zero for consumers.
         statutoryRefund:
           $ref: '#/components/schemas/MoneyMinor'
-          description: Unused days of subscriptions bought by a consumer within the last 14 days. Included in `refundable`.
+          description: Unused part of subscriptions bought by a consumer within the last 14 days, by the rule of the 14-day cancellation. Included in `refundable`.
         owed:
           $ref: '#/components/schemas/MoneyMinor'
           description: What the balance does not cover.
@@ -15788,7 +16213,22 @@ components:
           $ref: '#/components/schemas/MoneyMinor'
         used:
           $ref: '#/components/schemas/MoneyMinor'
-          description: Price of the days used, which is kept.
+          description: The part that is kept. For a plan, the included credit used; for Cloud VMs and extra addresses, the started days; for CI slots, the larger of the started days and the included minutes used.
+        usedBasis:
+          type:
+            - string
+            - 'null'
+          enum:
+            - days
+            - credit
+            - minutes
+            - null
+          description: 'What `used` pays for: started days, the included credit of a plan, or the included minutes of CI slots. Null when the right does not apply.'
+        usedDays:
+          type:
+            - integer
+            - 'null'
+          description: Started days since the purchase, at least 1.
         refund:
           $ref: '#/components/schemas/MoneyMinor'
           description: Goes back to the original payment method.
@@ -15935,6 +16375,12 @@ components:
           type: string
         planCode:
           type: string
+        vcpu:
+          type: integer
+        memoryMib:
+          type: integer
+        diskGb:
+          type: integer
         location:
           type: string
         deletedAt:
@@ -16038,6 +16484,7 @@ components:
                 - capacity_unavailable
                 - region_unavailable
                 - maintenance
+                - product_closed
                 - start_timeout
               description: Stable, machine-readable code. See ERRORS.md. Open set; treat an unknown code by its HTTP status.
             message:
@@ -16086,6 +16533,12 @@ components:
             - in_sync
             - pending
             - failed
+        refusedRules:
+          type: array
+          description: Places in `rules`, starting at 0, of rules that are not in force because a server could not take them. All other rules are.
+          items:
+            type: integer
+            minimum: 0
         createdAt:
           type: string
           format: date-time
@@ -16120,7 +16573,7 @@ components:
           type:
             - string
             - 'null'
-          description: Port or range, e.g. 22 or 8000-8100.
+          description: Port from 1 to 65535, or a range such as `8000-8100`. A range written `8000:8100` is accepted too; answers always use the hyphen.
         sourceIps:
           type: array
           items:
@@ -16230,6 +16683,9 @@ components:
         id:
           type: string
           description: Opaque identifier.
+        reference:
+          type: string
+          description: Short name to show to people, such as `20261221-4F6T7A` (billing date and the end of the id). It is also on the PDF. Invoices have no running number.
         kind:
           type: string
           enum:
@@ -16349,6 +16805,31 @@ components:
           oneOf:
             - $ref: '#/components/schemas/MoneyMinor'
             - type: 'null'
+        unpaid:
+          type:
+            - object
+            - 'null'
+          description: Set while the invoice of an extra address is overdue. The address keeps working until the `delete` step takes it back.
+          properties:
+            invoiceId:
+              type: string
+              description: Opaque identifier.
+            amountDue:
+              $ref: '#/components/schemas/MoneyMinor'
+            nextStep:
+              type: string
+              enum:
+                - warning
+                - delete
+              description: '`warning` is the final reminder, `delete` the day the address is taken back.'
+            nextStepAt:
+              type: string
+              format: date-time
+          required:
+            - invoiceId
+            - amountDue
+            - nextStep
+            - nextStepAt
         createdAt:
           type: string
           format: date-time
@@ -16441,6 +16922,11 @@ components:
           type: string
         available:
           type: boolean
+        extraIpv4Prices:
+          type: array
+          description: Monthly price of an extra IPv4 address here, one entry per currency it is sold in.
+          items:
+            $ref: '#/components/schemas/MoneyMinor'
       required:
         - code
         - name
@@ -16813,6 +17299,105 @@ components:
         Known today: `SBX` (sandboxes), `CI` (CI runners), `VM` (Cloud VMs).
       examples:
         - SBX
+    PriceSet:
+      type: object
+      description: 'One amount per currency: major units for usage rates and examples, minor units for plan prices.'
+      properties:
+        USD:
+          type: string
+          pattern: ^\d{1,12}(\.\d{1,6})?$
+        EUR:
+          type: string
+          pattern: ^\d{1,12}(\.\d{1,6})?$
+        GBP:
+          type: string
+          pattern: ^\d{1,12}(\.\d{1,6})?$
+      required:
+        - USD
+        - EUR
+        - GBP
+    PriceBook:
+      type: object
+      properties:
+        currencies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Currency'
+        rates:
+          type: array
+          items:
+            type: object
+            properties:
+              meter:
+                type: string
+              blockSize:
+                type: integer
+              prices:
+                $ref: '#/components/schemas/PriceSet'
+            required:
+              - meter
+              - blockSize
+              - prices
+        plans:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              prices:
+                $ref: '#/components/schemas/PriceSet'
+            required:
+              - code
+              - prices
+        included:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              minutes:
+                type: string
+            required:
+              - code
+              - minutes
+        backupPercent:
+          type: integer
+        vmPlans:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              family:
+                type: string
+              vcpu:
+                type: integer
+              ramMb:
+                type: integer
+              diskGb:
+                type: integer
+              bandwidthGb:
+                type: integer
+            required:
+              - code
+              - name
+              - family
+              - vcpu
+              - ramMb
+              - diskGb
+              - bandwidthGb
+      required:
+        - currencies
+        - rates
+        - plans
+        - included
+        - backupPercent
+        - vmPlans
     RateCard:
       type: object
       properties:
@@ -16975,6 +17560,12 @@ components:
             - spend_cap
             - abuse_review
             - null
+        retainUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: When a paused sandbox is deleted if it is not resumed. Null while it is not paused.
       required:
         - id
         - status
@@ -17580,6 +18171,11 @@ components:
           required:
             - networkId
             - ip
+        joinableNetworkIds:
+          type: array
+          items:
+            type: string
+          description: Private networks this server can join now. A network works only between servers on the same machine, so a network in the same location can be missing here. Empty while the server is on a network.
         firewallIds:
           type: array
           items:

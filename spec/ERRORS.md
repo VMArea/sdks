@@ -40,7 +40,7 @@ Rules:
 | 403 | `insufficient_scope` | The API key lacks a scope. `details.requiredScope`. | No |
 | 403 | `session_required` | Endpoint is dashboard-only; API keys are refused. | No |
 | 403 | `step_up_required` | Sensitive action needs a code confirmed in the last 15 minutes (email code; authenticator for staff). | After step-up |
-| 403 | `email_not_verified` | The user's email is not verified. | After verifying |
+| 403 | `email_not_verified` | The user's email is not verified. When a Google or GitHub sign-in needs the address confirmed, `details.reason` is `code_sent`, with `verificationId` and `email` for `POST /auth/oauth/verify-email`. | After verifying |
 | 403 | `signup_closed` | No account exists for this address and new sign-ups are refused. `details.reason`: `invite_only`, `paused`, `daily_limit`, `team_limit` (invitations by organizations are used up for today), `has_account` (another spelling of this mailbox has an account) or `unverified`. `details.waitlist`: `available` (with `waitlistTicket` for `POST /auth/waitlist`), `joined` or `unavailable`. Also when a person with an account may not create an organization now: `invite_only` or `paused`. | After an invitation |
 | 403 | `account_suspended` | Account under abuse review or banned. | Contact support |
 | 403 | `account_frozen` | Billing freeze (dispute, fraud warning, admin) (`ACCOUNT_FROZEN`). | Contact support |
@@ -95,6 +95,7 @@ Rules:
 | 500 | `internal_error` | Unexpected error. Logged with full detail against `requestId`. | Yes, with backoff |
 | 503 | `capacity_unavailable` | No capacity free in the region for this size, or too many requests are being handled right now. Nothing was started or charged. | Yes, `Retry-After` |
 | 503 | `region_unavailable` | Region disabled or degraded. | Yes |
+| 503 | `product_closed` | New starts of this product are switched off for now. `details.product` (`sandboxes`, `ci`, `vms`). Running work continues. | Later |
 | 503 | `maintenance` | Planned maintenance. | Yes |
 | 504 | `start_timeout` | Sandbox create or resume did not finish in 30 s; it was killed and not billed. | Yes |
 | 409 | `sandbox_snapshot_guest_agent_unresponsive` | Compat API only: protocol name kept because the SDKs act on it. | As the SDK says |
