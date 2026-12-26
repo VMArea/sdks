@@ -76,7 +76,7 @@ import { VMArea } from "@vmarea/sdk";
 const vmarea = new VMArea();
 const [plan] = await vmarea.vms.plans();
 const [image] = await vmarea.vms.images();
-const { vm } = await vmarea.vms.create({ name: "web-1", planCode: plan.code, location: "fra", imageId: image.id, password: "a-long-unique-password-1" });
+const { vm } = await vmarea.vms.create({ name: "web-1", planCode: plan.code, location: "de-germany", imageId: image.id, password: "a-long-unique-password-1" });
 
 let server = vm;
 while (server.status === "PROVISIONING") {

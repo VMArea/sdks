@@ -62,7 +62,7 @@ with VMArea() as client:
     print(client.billing.spend_caps()["data"])  # [] until you set a cap
     plan = client.vms.plans()[0]
     image = client.vms.images()[0]
-    created = client.vms.create(name="web-1", plan_code=plan["code"], location="fra", image_id=image["id"], password="a-long-unique-password-1")
+    created = client.vms.create(name="web-1", plan_code=plan["code"], location="de-germany", image_id=image["id"], password="a-long-unique-password-1")
     server = created["vm"]
     while server["status"] == "PROVISIONING":
         time.sleep(2)
