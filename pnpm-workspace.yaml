@@ -3,3 +3,5 @@ packages:
 allowBuilds:
   esbuild: true
 strictDepBuilds: false
+overrides:
+  esbuild: ^0.28.1

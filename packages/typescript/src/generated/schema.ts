@@ -16481,7 +16481,7 @@ export interface operations {
                      *       "createdAt": "2026-12-22T08:00:00.000Z",
                      *       "lastSuccessAt": null,
                      *       "previousSecretUntil": null,
-                     *       "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo="
+                     *       "secret": "whsec_example"
                      *     }
                      */
                     "application/json": components["schemas"]["WebhookWithSecret"];
@@ -16675,7 +16675,7 @@ export interface operations {
                      *       "createdAt": "2026-12-22T08:00:00.000Z",
                      *       "lastSuccessAt": "2026-12-22T08:41:10.000Z",
                      *       "previousSecretUntil": "2026-12-23T08:41:10.000Z",
-                     *       "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo="
+                     *       "secret": "whsec_example"
                      *     }
                      */
                     "application/json": components["schemas"]["WebhookWithSecret"];
