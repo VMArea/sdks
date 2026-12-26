@@ -1,12 +1,27 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/VMArea/sdks/main/.github/assets/banner-python-dark.png">
+  <img src="https://raw.githubusercontent.com/VMArea/sdks/main/.github/assets/banner-python-light.png" alt="VMArea Python SDK" width="100%">
+</picture>
+
 # vmarea
 
-Python client for the VMArea API: sandboxes, Cloud VMs, CI and billing. Python 3.10 or later, sync and async, one dependency (`httpx`), fully typed.
+[![CI](https://img.shields.io/github/actions/workflow/status/VMArea/sdks/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0B0C0E)](https://github.com/VMArea/sdks/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/vmarea?label=pypi&style=flat-square&labelColor=0B0C0E&color=C6F432)](https://pypi.org/project/vmarea/)
+[![PyPI downloads per month](https://img.shields.io/pypi/dm/vmarea?label=downloads&style=flat-square&labelColor=0B0C0E&color=C6F432)](https://pypi.org/project/vmarea/)
+[![Supported Python versions](https://img.shields.io/pypi/pyversions/vmarea?label=python&style=flat-square&labelColor=0B0C0E&color=C6F432)](https://pypi.org/project/vmarea/)
+[![License: Apache 2.0](https://img.shields.io/github/license/VMArea/sdks?style=flat-square&labelColor=0B0C0E&color=C6F432)](https://github.com/VMArea/sdks/blob/main/LICENSE)
+
+Python client for the [VMArea](https://vmarea.com) API: sandboxes, Cloud VMs, CI and billing. It is typed, has a sync and an async client, and depends only on `httpx`.
+
+[Docs](https://docs.vmarea.com/en/sdks/python/) · [Dashboard](https://app.vmarea.com) · [Status](https://status.vmarea.com) · [Support](https://vmarea.com/en/contact/) · [Changelog](https://github.com/VMArea/sdks/blob/main/python/CHANGELOG.md)
+
+## Install
 
 ```sh
 pip install vmarea
 ```
 
-Create an API key in the dashboard and export it as `VMAREA_API_KEY`. Keys carry scopes such as `sandboxes:write` and `billing:read`. A key never has more rights than its creator has now: after a change of role it loses the scopes the new role does not allow (`insufficient_scope`), and it stops working when the person leaves the organization.
+Python 3.10 or later. [Create an API key](https://app.vmarea.com/api-keys) and set it as `VMAREA_API_KEY`. A key has [scopes](https://docs.vmarea.com/en/platform/api-keys/); this example needs `sandboxes:write`.
 
 ## Quickstart
 
@@ -25,11 +40,11 @@ client.sandboxes.kill(sandbox["id"])
 client.close()
 ```
 
-Filter a list by metadata with `client.sandboxes.list(metadata={"team": "web"})`; a sandbox must match every pair. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeout_seconds`. `update(sandbox_id, on_timeout="pause", auto_resume=True)` works while the sandbox is running; in any other state a change to either fails with `invalid_state` (409).
-
-Responses are plain dicts with the API's camelCase keys, typed with `TypedDict`s in `vmarea.types`. `agentToken` and session tokens are readable but hidden from `repr` and logs.
+Responses are dicts with the API's camelCase keys, typed with the `TypedDict`s in `vmarea.types`.
 
 ## Async
+
+`AsyncVMArea` has the same methods.
 
 ```python run
 import asyncio
@@ -40,16 +55,40 @@ async def main() -> None:
         sandbox = await client.sandboxes.create(template="base")
         run = await client.sandboxes.exec(sandbox["id"], "echo hello")
         print(run["stdout"])
-        async for item in client.sandboxes.iter():
-            print(item["id"], item["status"])
         await client.sandboxes.kill(sandbox["id"])
 
 asyncio.run(main())
 ```
 
-`AsyncVMArea` has the same methods as `VMArea`. It is generated from the sync client, and a CI check fails if the two drift.
+## Sandboxes
 
-## Cloud VMs and billing
+| Method | What it does |
+|---|---|
+| `create`, `get`, `list`, `iter` | Start a sandbox, read one, one page or all of them |
+| `exec` | Run a command and collect its output |
+| `read_file`, `read_text`, `write_file`, `delete_file`, `list_files` | Files, as text or bytes |
+| `ports`, `preview_url` | Open ports and their public URLs |
+| `update`, `set_timeout` | Change lifetime, metadata, network rules, `on_timeout` or `auto_resume` |
+| `pause`, `resume`, `kill` | `kill` deletes the files |
+| `limits`, `usage` | Limits of your plan, and cost |
+
+A command that runs past its `timeout_seconds` is stopped and returns `exitCode` 124. It does not raise. `list(metadata={"team": "web"})` returns the sandboxes that match every pair.
+
+## Cloud VMs, CI and billing
+
+```python run
+from vmarea import VMArea
+
+with VMArea() as client:
+    for plan in client.vms.plans():
+        print(plan["code"], plan["vcpu"], plan["memoryMib"])
+    for vm in client.vms.iter():
+        print(vm["name"], vm["status"])
+    account = client.billing.account()
+    print(account["currency"], account["available"]["amountMinor"])  # minor units, as a string
+```
+
+`vms.create` orders a server and charges the first month:
 
 ```python run
 import time
@@ -57,37 +96,38 @@ import time
 from vmarea import VMArea
 
 with VMArea() as client:
-    account = client.billing.account()
-    print(account["currency"], account["available"]["amountMinor"])  # minor units, as a string
-    print(client.billing.spend_caps()["data"])  # [] until you set a cap
     plan = client.vms.plans()[0]
     image = client.vms.images()[0]
-    created = client.vms.create(name="web-1", plan_code=plan["code"], location="fra", image_id=image["id"], password="a-long-unique-password-1")
+    created = client.vms.create(
+        name="web-1",
+        plan_code=plan["code"],
+        location="de-germany",  # or "united-states-ny"
+        image_id=image["id"],
+        password="a-long-unique-password-1",
+    )
     server = created["vm"]
     while server["status"] == "PROVISIONING":
         time.sleep(2)
         server = client.vms.get(server["id"])
     print(server["name"], server["status"])
-    client.vms.stop(server["id"])
 ```
 
-### Starting at once (personal accounts)
+### Personal accounts
 
-A personal account must agree before a paid service starts: the person ordering agrees that the service starts now and that they pay for the days used if they cancel within 14 days. Ask them, then pass `start_now`. The SDK never sends it by itself; business accounts send nothing. `vms.create` takes it for a new server, `vms.resize` for an upgrade while the subscription's `cancelUntil` is set.
+On a personal account, the person ordering has to agree that the service starts now and that they pay for the days used if they cancel within 14 days. Ask them, then pass `start_now`. The SDK never sends it by itself, and business accounts leave it out.
 
 ```python
-start_now = client.billing.status().get("startNow")  # {"applies": ..., "wordingVersion": ...}, on the new API version
-consent = {"wordingVersion": start_now["wordingVersion"]} if start_now and start_now["applies"] and person_agreed else None
-client.vms.create(**order, start_now=consent)
+start_now = client.billing.status().get("startNow")
+if start_now and start_now["applies"] and person_agreed:
+    order["start_now"] = {"wordingVersion": start_now["wordingVersion"]}
+client.vms.create(**order)
 ```
 
-Without it the call raises `ConsentRequiredError`, with `reason` `start_now` and `wording_version`, and nothing is charged or created.
-
-Money is a dict with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never turns it into a float.
+Without it the call raises `ConsentRequiredError`, and nothing is charged or created. `vms.resize` takes it too, for an upgrade while the subscription's `cancelUntil` is set.
 
 ## Errors
 
-All errors extend `vmarea.VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details`, `request_id` and `retry_after_seconds`. `reason` is `details["reason"]` when the API says why, for example which limit a `429 rate_limited` hit.
+Every error extends `vmarea.VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details` and `request_id`.
 
 ```python run
 from vmarea import NotFoundError, VMArea
@@ -99,28 +139,42 @@ with VMArea() as client:
         print("missing:", err.code, err.request_id)
 ```
 
-Classes: `ValidationError` (400, 413, 422), `ConsentRequiredError` (422 `consent_required`), `AuthenticationError` (401), `PaymentRequiredError` (402), `PermissionDeniedError` (403), `NotFoundError` (404), `ConflictError` (409), `RateLimitError` (429), `ServerError` (5xx), `APIConnectionError`, `APITimeoutError` and `ConfigurationError`. Error codes are an open set: match the ones you handle and fall back to the class.
+| Class | When |
+|---|---|
+| `ValidationError` | 400, 413 and 422 |
+| `ConsentRequiredError` | 422 `consent_required`, a `ValidationError` |
+| `AuthenticationError` | 401 |
+| `PaymentRequiredError` | 402, for example `insufficient_balance` |
+| `PermissionDeniedError` | 403, for example `insufficient_scope` |
+| `NotFoundError` | 404 |
+| `ConflictError` | 409, for example `invalid_state` |
+| `RateLimitError` | 429 |
+| `ServerError` | 5xx |
+| `APIConnectionError`, `APITimeoutError` | No response |
+| `ConfigurationError` | A bad option, before anything is sent |
 
-## Retries, idempotency and timeouts
+New error codes can appear. Handle the codes you know and use the class for the rest.
 
-The SDK retries only when repeating the call cannot do harm. A call that creates or changes something carries one `Idempotency-Key`, and every attempt of that call reuses it.
+## Retries and timeouts
 
-- A `429 rate_limited` retries for every call, because the request was refused before it ran. Other 429s, such as `concurrency_limit_reached`, do not.
-- A `503` is a refusal that frees the key, so it retries for reads and for calls that carry a key.
-- A network error or timeout retries for reads and for calls that carry a key. The API answers a repeated key with the first result.
-- `GET` calls also retry on 408, 500, 502 and 504. A call with a key does not: the API replays a `500`, `502` or `504` for the same key for 24 hours, so repeating it cannot help. Check whether the change happened, then use a new key.
-- `409 idempotency_in_progress` retries.
-- `create`, `update`, `pause`, `resume`, `kill` and the VM calls generate a key. `exec`, `write_file` and `delete_file` use one only if you pass `idempotency_key=`, because the work may already have happened.
-- `Retry-After` is respected; a wait longer than `retry_max_delay` (30 s) raises at once.
-- The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. A key belongs to one method and path: the same key with a different body, or on another call, fails with `idempotency_key_reused` (422). A key is 1 to 255 characters.
+The SDK repeats a call only when that cannot do harm: reads, refused calls (`429 rate_limited`, `503`), and network errors on calls that carry an `Idempotency-Key`. Calls that create or change something get a key by themselves. `exec`, `write_file` and `delete_file` do not, because the work may already have happened; pass `idempotency_key` if repeating is fine.
 
 ```python
-client = VMArea(max_retries=4, retry_base_delay=0.25, timeout=30.0)
+client = VMArea(max_retries=4, timeout=30.0)
 client.sandboxes.create(idempotency_key="job-1234")  # safe to repeat
 ```
 
-Every method takes `timeout=` (seconds). Defaults are 60 seconds, the command's own timeout plus 15 seconds for `exec`, and ten minutes for file transfers. A command that outlives its `timeout_seconds` returns `exitCode` 124.
+- Each attempt has 60 seconds by default, `exec` the command's own timeout plus 15 seconds, and file transfers ten minutes. Every method takes `timeout` in seconds.
+- `GET` calls are also retried on 408, 500, 502 and 504. A call with a key is not, because the API gives the same answer to that key for 24 hours. Check whether the change happened, then use a new key.
+- A `Retry-After` longer than `retry_max_delay` (30 seconds) raises at once.
+- A key belongs to one method, path and body. Using it for something else fails with `idempotency_key_reused` (422).
 
-## Works with the E2B SDK
+## Support
 
-Code written for the E2B SDK runs against VMArea by setting `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key. This package does not need it.
+Report bugs and ask questions in the [issues](https://github.com/VMArea/sdks/issues). For anything about your account, write to [hello@vmarea.com](mailto:hello@vmarea.com). Report security problems to [security@vmarea.com](mailto:security@vmarea.com), not in an issue.
+
+The SDK is in beta until version 1.0.
+
+## License
+
+[Apache 2.0](https://github.com/VMArea/sdks/blob/main/LICENSE). Copyright 2026 RENEWBYTE LABS LTD.

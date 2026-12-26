@@ -1,4 +1,4 @@
-// Runs the SDK against the control-plane browser stack (real API, database, queues and billing; stub sandbox engine and cards). Needs VMAREA_STACK_ENV, written by integration/browser-stack.sh.
+// Runs the SDK against the control-plane browser stack (real API, database, queues and billing; stub sandbox engine and cards). Needs VMAREA_STACK_ENV.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type APIError, ConflictError, NotFoundError, PaymentRequiredError, ValidationError, VMArea } from "../src/index.js";

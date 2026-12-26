@@ -1,6 +1,6 @@
 {
   "name": "@vmarea/sdk",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "TypeScript SDK for the VMArea API: sandboxes, Cloud VMs, CI and billing.",
   "license": "Apache-2.0",
   "type": "module",
