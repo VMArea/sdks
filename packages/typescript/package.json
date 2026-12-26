@@ -1,6 +1,6 @@
 {
   "name": "@vmarea/sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "TypeScript SDK for the VMArea API: sandboxes, Cloud VMs, CI and billing.",
   "license": "Apache-2.0",
   "type": "module",
@@ -36,7 +36,8 @@
     "url": "git+https://github.com/VMArea/sdks.git",
     "directory": "packages/typescript"
   },
-  "homepage": "https://docs.vmarea.com",
+  "homepage": "https://docs.vmarea.com/en/sdks/typescript",
+  "author": "VMArea",
   "bugs": {
     "url": "https://github.com/VMArea/sdks/issues"
   },

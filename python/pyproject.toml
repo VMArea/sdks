@@ -4,11 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vmarea"
-version = "0.2.0"
+version = "0.2.1"
 description = "Python SDK for the VMArea API: sandboxes, Cloud VMs, CI and billing. Sync and async."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "VMArea" }]
 requires-python = ">=3.10"
 dependencies = ["httpx>=0.27,<1"]
 keywords = ["vmarea", "sandbox", "sdk", "api"]
@@ -28,6 +29,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://docs.vmarea.com"
+Documentation = "https://docs.vmarea.com/en/sdks/python"
+Changelog = "https://github.com/VMArea/sdks/releases"
 Repository = "https://github.com/VMArea/sdks"
 Issues = "https://github.com/VMArea/sdks/issues"
 

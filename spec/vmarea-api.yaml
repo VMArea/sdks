@@ -1,12 +1,10 @@
-# Hand-written OpenAPI for api.vmarea.com/v1; this file is the source of truth (see src/contracts/README.md).
+# Hand-written OpenAPI for api.vmarea.com/v1; this file is the source of truth.
 openapi: 3.1.0
 info:
   title: VMArea API
-  version: 1.0.0-stage0
+  version: 1.0.0
   description: |
     Public API for VMArea accounts, billing, Cloud VMs, sandboxes and CI runners.
-
-    **Contract status:** Stage 0, frozen 2026-12-21. Changes need a written change request to the orchestrator.
 
     ## Authentication
     - **Dashboard:** `vma_session` HttpOnly cookie set by the `/auth/*` endpoints. The active organization is part of
@@ -80,6 +78,10 @@ tags:
     description: Organizations, members, invitations and roles.
   - name: API keys
     description: Organization API keys and their scopes.
+  - name: Activity
+    description: What people and API keys did in the organization.
+  - name: Webhooks
+    description: Signed events about sandboxes, servers, CI jobs and the balance, sent to your own address.
   - name: Billing
     description: Prepaid balance, top-ups, payment methods, auto-recharge, spend caps, usage, subscriptions, invoices and documents. Money is integer minor units as strings (`amountMinor`); rates and unposted accruals are decimal strings (`amount`).
   - name: Offers
@@ -97,7 +99,7 @@ tags:
   - name: Backups
     description: Daily backup add-on and restore points.
   - name: Snapshots
-    description: Server snapshots, billed per GB-hour.
+    description: Server snapshots. One per server, free, deleted 7 days after it was taken.
   - name: IPs
     description: Primary and extra IPv4 addresses and reverse DNS.
   - name: Private networks
@@ -110,6 +112,8 @@ tags:
     description: Account bandwidth pool and packs.
   - name: Sandboxes
     description: AI agent sandboxes. The SDKs talk to sandboxes directly on vmarea.app; these routes are the native API for the dashboard, MCP and curl. The SDK-compatible surface on api.vmarea.app is described in sandbox-compat.yaml.
+  - name: Sandbox snapshots
+    description: Saved states of running sandboxes.
   - name: Sandbox templates
     description: Public and custom templates. Builds run through the SDK or CLI.
   - name: CI
@@ -311,7 +315,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
-          description: The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused.
+          description: The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused. `second_step_required` when two-step sign-in is on; finish with `POST /auth/second-step/verify`.
           content:
             application/json:
               schema:
@@ -392,7 +396,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
-          description: The email address must be confirmed (`email_not_verified`), the account is suspended, single sign-on or another sign-in step is required, or `signup_closed`, when no account exists and new sign-ups are refused.
+          description: The email address must be confirmed (`email_not_verified`), the account is suspended, single sign-on or another sign-in step is required, or `signup_closed`, when no account exists and new sign-ups are refused. `second_step_required` when two-step sign-in is on; finish with `POST /auth/second-step/verify`.
           content:
             application/json:
               schema:
@@ -476,7 +480,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
-          description: The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused.
+          description: The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused. `second_step_required` when two-step sign-in is on; finish with `POST /auth/second-step/verify`.
           content:
             application/json:
               schema:
@@ -607,6 +611,259 @@ paths:
                     type: boolean
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/passkey/options:
+    post:
+      operationId: startPasskeySignIn
+      summary: Start a sign-in with a passkey
+      tags:
+        - Auth
+      security: []
+      description: |-
+        Options for `navigator.credentials.get`. The challenge works once, for 5 minutes, and only in this browser. The answer is the same for everybody.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+              example:
+                challenge: 3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                timeout: 300000
+                rpId: vmarea.com
+                allowCredentials: []
+                userVerification: required
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/passkey/verify:
+    post:
+      operationId: verifyPasskeySignIn
+      summary: Sign in with a passkey
+      tags:
+        - Auth
+      security: []
+      description: |-
+        Complete by itself: no second step follows. Every passkey that is not accepted answers 400 `passkey_refused`, for whatever reason. 403 when the account is suspended or its organization requires single sign-on.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passkey:
+                  $ref: '#/components/schemas/PasskeyAnswer'
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - pt-BR
+              required:
+                - passkey
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                user:
+                  id: clx9p3k2m0001qz8h4f6t7b2n
+                  email: ana@example.com
+                  name: Ana Souza
+                  avatarUrl: null
+                  locale: pt-BR
+                  emailVerified: true
+                  createdAt: '2026-12-21T09:14:03Z'
+                activeOrgId: clx9p3k2m0002orgq8h4f6t7b
+                orgs:
+                  - orgId: clx9p3k2m0002orgq8h4f6t7b
+                    name: Souza Labs
+                    role: owner
+                expiresAt: '2026-12-28T09:14:03Z'
+                stepUpValidUntil: null
+          headers:
+            Set-Cookie:
+              description: '`vma_session` HttpOnly, Secure, SameSite=Lax cookie.'
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/second-step:
+    get:
+      operationId: getSecondStep
+      summary: Get the ways to finish the second step
+      tags:
+        - Auth
+      security: []
+      description: |-
+        For a sign-in that answered 403 `second_step_required`. It waits for 10 minutes in the browser that started it, in an HttpOnly cookie, and is not a session. Later, 400 `invalid_request` with `details.reason` `unknown_second_step`.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  methods:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                        - passkey
+                        - authenticator
+                        - recovery_code
+                required:
+                  - methods
+              example:
+                methods:
+                  - passkey
+                  - authenticator
+                  - recovery_code
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/second-step/passkey:
+    post:
+      operationId: startSecondStepPasskey
+      summary: Start the second step with a passkey
+      tags:
+        - Auth
+      security: []
+      description: |-
+        Options for `navigator.credentials.get`, limited to the passkeys of this person.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+              example:
+                challenge: 3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                timeout: 300000
+                rpId: vmarea.com
+                allowCredentials: []
+                userVerification: required
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/second-step/verify:
+    post:
+      operationId: verifySecondStep
+      summary: Finish the second step
+      tags:
+        - Auth
+      security: []
+      description: |-
+        Send exactly one of `passkey`, `authenticatorCode` and `recoveryCode`. Errors: 400 `invalid_code`, `passkey_refused`, or `invalid_request` with `details.reason` `unknown_second_step`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passkey:
+                  $ref: '#/components/schemas/PasskeyAnswer'
+                authenticatorCode:
+                  type: string
+                  pattern: ^\d{6}$
+                  description: Code of the authenticator app. Each code works once.
+                recoveryCode:
+                  type: string
+                  minLength: 12
+                  maxLength: 32
+                  description: One of the recovery codes. Each code works once.
+                trustBrowser:
+                  type: boolean
+                  default: false
+                  description: Skip the second step in this browser for 30 days. It is asked again earlier after a sign-in from another country or after wrong codes.
+            example:
+              authenticatorCode: '482913'
+              trustBrowser: true
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                user:
+                  id: clx9p3k2m0001qz8h4f6t7b2n
+                  email: ana@example.com
+                  name: Ana Souza
+                  avatarUrl: null
+                  locale: pt-BR
+                  emailVerified: true
+                  createdAt: '2026-12-21T09:14:03Z'
+                activeOrgId: clx9p3k2m0002orgq8h4f6t7b
+                orgs:
+                  - orgId: clx9p3k2m0002orgq8h4f6t7b
+                    name: Souza Labs
+                    role: owner
+                expiresAt: '2026-12-28T09:14:03Z'
+                stepUpValidUntil: null
+          headers:
+            Set-Cookie:
+              description: '`vma_session` HttpOnly, Secure, SameSite=Lax cookie.'
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -792,7 +1049,7 @@ paths:
       security:
         - session: []
       description: |-
-        Money actions and account closure need a step-up verified within the last 15 minutes (403 `step_up_required`).
+        Money actions and account closure need a step-up verified within the last 15 minutes (403 `step_up_required`). With two-step sign-in on, an emailed code is not enough: 409 `invalid_state` with `details.reason` `two_step_on`.
 
         **Auth:** dashboard session only.
       parameters:
@@ -829,15 +1086,59 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
-  /auth/step-up/verify:
+  /auth/step-up/passkey:
     post:
-      operationId: verifyStepUp
-      summary: Confirm a sensitive action with the emailed code
+      operationId: startStepUpPasskey
+      summary: Start a confirmation with a passkey
       tags:
         - Auth
       security:
         - session: []
-      description: '**Auth:** dashboard session only.'
+      description: |-
+        Options for `navigator.credentials.get`, limited to the passkeys of this person.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+              example:
+                challenge: 3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                timeout: 300000
+                rpId: vmarea.com
+                allowCredentials: []
+                userVerification: required
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/step-up/verify:
+    post:
+      operationId: verifyStepUp
+      summary: Confirm a sensitive action
+      tags:
+        - Auth
+      security:
+        - session: []
+      description: |-
+        Send exactly one of `code`, `passkey`, `authenticatorCode` and `recoveryCode`. With two-step sign-in on, `code` is refused with 409 `invalid_state`.
+
+        **Auth:** dashboard session only.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -850,8 +1151,18 @@ paths:
                 code:
                   type: string
                   pattern: ^\d{6}$
-              required:
-                - code
+                  description: The emailed code.
+                passkey:
+                  $ref: '#/components/schemas/PasskeyAnswer'
+                authenticatorCode:
+                  type: string
+                  pattern: ^\d{6}$
+                  description: Code of the authenticator app. Each code works once.
+                recoveryCode:
+                  type: string
+                  minLength: 12
+                  maxLength: 32
+                  description: One of the recovery codes. Each code works once.
             example:
               code: '771204'
       responses:
@@ -1430,7 +1741,7 @@ paths:
                   description: Opaque identifier.
                 consentWordingVersion:
                   type: string
-                  description: Version of the charge-authorisation wording the user saw. Lanes 2026-12-22 contract; the server returns 422 `consent_required` when it is missing and `enabled` is true or the amounts change.
+                  description: Version of the charge-authorisation wording the user saw. The server returns 422 `consent_required` when it is missing and `enabled` is true or the amounts change.
                 monthlyMaxMinor:
                   type:
                     - string
@@ -1860,7 +2171,7 @@ paths:
                 data:
                   - id: clx9p3k2m0080doc8h4f6t7a
                     kind: TOPUP_RECEIPT
-                    number: R-2026-000042
+                    number: K7M2Q-R0042
                     issuedAt: '2026-12-21T09:21:20Z'
                     periodStart: null
                     periodEnd: null
@@ -1879,6 +2190,67 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/documents/archive:
+    get:
+      operationId: downloadBillingDocumentArchive
+      summary: Download all documents of a period
+      tags:
+        - Billing
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - billing:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: |-
+        One ZIP file with the PDFs of every invoice, receipt, statement and credit note dated in the period, at most 200. Errors: 404 when there are none, 422 with reason `too_many_documents` when there are more.
+
+        **Auth:** session, or API key with scope `billing:read`.
+
+        **Roles:** `owner`, `admin`, `billing`.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: Start of the period, included.
+          example: '2020-01-01T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: End of the period, not included.
+          example: '2040-01-01T00:00:00Z'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/zip:
+              schema:
+                type: string
+                contentMediaType: application/zip
+              example: 'PK ...'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -1919,7 +2291,7 @@ paths:
               example:
                 id: clx9p3k2m0080doc8h4f6t7a
                 kind: TOPUP_RECEIPT
-                number: R-2026-000042
+                number: K7M2Q-R0042
                 issuedAt: '2026-12-21T09:21:20Z'
                 periodStart: null
                 periodEnd: null
@@ -2139,7 +2511,7 @@ paths:
                     lines:
                       - id: clx9p3k2m0071inl8h4f6t7a
                         subscriptionId: clx9p3k2m0060sub8h4f6t7a
-                        description: Cloud VM Large, web-01, with daily backups
+                        description: Cloud VM web-01 (Large, 4 vCPU, 16 GB RAM, 160 GB disk)
                         periodStart: '2026-12-21T09:30:00Z'
                         periodEnd: '2027-01-21T09:30:00Z'
                         amount:
@@ -2211,7 +2583,7 @@ paths:
                 lines:
                   - id: clx9p3k2m0071inl8h4f6t7a
                     subscriptionId: clx9p3k2m0060sub8h4f6t7a
-                    description: Cloud VM Large, web-01, with daily backups
+                    description: Cloud VM web-01 (Large, 4 vCPU, 16 GB RAM, 160 GB disk)
                     periodStart: '2026-12-21T09:30:00Z'
                     periodEnd: '2027-01-21T09:30:00Z'
                     amount:
@@ -2339,7 +2711,7 @@ paths:
                   lines:
                     - id: clx9p3k2m0071inl8h4f6t7a
                       subscriptionId: clx9p3k2m0060sub8h4f6t7a
-                      description: Cloud VM Large, web-01, with daily backups
+                      description: Cloud VM web-01 (Large, 4 vCPU, 16 GB RAM, 160 GB disk)
                       periodStart: '2026-12-21T09:30:00Z'
                       periodEnd: '2027-01-21T09:30:00Z'
                       amount:
@@ -3744,8 +4116,14 @@ paths:
                   - id: clx9p3k2m0060sub8h4f6t7a
                     productCode: CLOUD_VM
                     planCode: vm.large
-                    description: Cloud VM Large, web-01
+                    description: Cloud VM
                     resourceRef: clx9p3k2m0100vm08h4f6t7a
+                    resourceName: web-01
+                    serverSize:
+                      plan: Large
+                      vcpu: 4
+                      ramMb: 16384
+                      diskGb: 160
                     quantity: 1
                     unitPrice:
                       currency: USD
@@ -3812,8 +4190,14 @@ paths:
                 id: clx9p3k2m0060sub8h4f6t7a
                 productCode: CLOUD_VM
                 planCode: vm.large
-                description: Cloud VM Large, web-01
+                description: Cloud VM
                 resourceRef: clx9p3k2m0100vm08h4f6t7a
+                resourceName: web-01
+                serverSize:
+                  plan: Large
+                  vcpu: 4
+                  ramMb: 16384
+                  diskGb: 160
                 quantity: 1
                 unitPrice:
                   currency: USD
@@ -3879,8 +4263,14 @@ paths:
                 id: clx9p3k2m0060sub8h4f6t7a
                 productCode: SBX_PLAN
                 planCode: vm.large
-                description: Cloud VM Large, web-01
+                description: Cloud VM
                 resourceRef: clx9p3k2m0100vm08h4f6t7a
+                resourceName: web-01
+                serverSize:
+                  plan: Large
+                  vcpu: 4
+                  ramMb: 16384
+                  diskGb: 160
                 quantity: 1
                 unitPrice:
                   currency: USD
@@ -3911,6 +4301,72 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing/subscriptions/{subscriptionId}/leaving:
+    post:
+      operationId: saveLeavingReason
+      summary: Say why you are leaving
+      tags:
+        - Billing
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - billing
+      description: 'Optional answer after cancelling. The last answer counts. Errors: 409 `invalid_state` when the subscription is not cancelled.
+
+
+        **Auth:** dashboard session only.
+
+
+        **Roles:** `owner`, `admin`, `billing`.'
+      parameters:
+        - name: subscriptionId
+          in: path
+          required: true
+          description: Identifier of the subscription.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  enum:
+                    - TOO_EXPENSIVE
+                    - NOT_NEEDED
+                    - MISSING_FEATURE
+                    - PROBLEMS
+                    - OTHER_PROVIDER
+                    - OTHER
+                note:
+                  type: string
+                  maxLength: 500
+              required:
+                - reason
+            example:
+              reason: NOT_NEEDED
+      responses:
+        '204':
+          description: Saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4068,8 +4524,14 @@ paths:
                 id: clx9p3k2m0060sub8h4f6t7a
                 productCode: CLOUD_VM
                 planCode: vm.large
-                description: Cloud VM Large, web-01
+                description: Cloud VM
                 resourceRef: clx9p3k2m0100vm08h4f6t7a
+                resourceName: web-01
+                serverSize:
+                  plan: Large
+                  vcpu: 4
+                  ramMb: 16384
+                  diskGb: 160
                 quantity: 1
                 unitPrice:
                   currency: USD
@@ -4117,7 +4579,7 @@ paths:
         - admin
         - billing
       description: |-
-        Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required` (the consent wording has changed), 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
+        Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. With `paymentMethodId` a saved card is charged at once, while the customer is present: `payment.status` is the result, and REQUIRES_ACTION means that the bank asks for a check in the browser with `checkout.clientSecret`. A declined card answers 201 with a FAILED payment. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`, 404 `not_found` (saved card), 422 `payment_method_not_usable` (expired card), 429 `rate_limited` (`details.reason`: `card_setup_locked` after repeated declined cards, `card_setup_limit`, `cards_paused` for new customers while many cards are declined), 409 `payment_pending` (another saved-card top-up is open; `details.paymentId`).
 
         **Auth:** dashboard session only.
 
@@ -4146,25 +4608,37 @@ paths:
                     - embedded
                     - redirect
                   description: Card only. Default embedded.
+                paymentMethodId:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  description: Card only. A saved card of this organization to charge now, in place of the checkout. `uiMode` and `returnUrl` are not used.
+                turnstileToken:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
+                  description: Bot check token. Required to pay with a card that is not saved.
                 returnUrl:
                   type: string
                   format: uri
+                  description: The page after the checkout. We add `payment` with the payment's ID, and `checkout=left` when the customer left without paying.
                 immediateSupplyConsent:
                   type: boolean
-                  description: "True when a consumer ticked the box that asks for the credit at once and acknowledges losing the 14-day right to cancel this top-up. Optional: without it the top-up still works and the right applies. Ignored for business customers, who do not have the right."
+                  deprecated: true
+                  description: Accepted and ignored. A consumer keeps the 14-day right on the unspent part of every new top-up.
                 consentWordingVersion:
                   type: string
                   maxLength: 40
-                  description: Version of the box wording the customer saw. Without it no consent is recorded.
+                  deprecated: true
+                  description: Accepted and ignored.
               required:
                 - amountMinor
                 - method
             example:
               amountMinor: '2500'
               method: card
-              immediateSupplyConsent: true
-              consentWordingVersion: topup-waiver-2026-12-22
               uiMode: embedded
+              turnstileToken: 0.zR3x...
               returnUrl: https://app.vmarea.com/billing?topup=done
       responses:
         '201':
@@ -4320,6 +4794,8 @@ paths:
       description: |-
         Trial credit (5 units, 30 days) is granted after card verification and pays sandboxes and CI only.
 
+        `not_eligible`: the next card does not bring the credit. Prepaid cards never do.
+
         **Auth:** session, or API key with scope `billing:read`.
       responses:
         '200':
@@ -4449,14 +4925,6 @@ paths:
                     amount:
                       currency: USD
                       amount: '3.1200'
-                  - key: VM_SNAPSHOT_GB_HOURS
-                    productScope: VM
-                    meter: VM_SNAPSHOT_GB_HOURS
-                    quantity: '2920'
-                    unit: gb_hour
-                    amount:
-                      currency: USD
-                      amount: '0.1200'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -4662,7 +5130,7 @@ paths:
       description: |-
         Returns the GitHub address to open in the browser. Without `install` it is a sign-in: GitHub then tells which organizations have the app already, and the dashboard asks which one to connect (`GET /ci/github/choices`). When none has it, the browser goes on to the install page. The address works once, in the same browser session, for 15 minutes.
 
-        Needs a verified card and accepted beta terms (403 `card_verification_required`, `beta_terms_required`). Errors: 409 `github_already_connected`.
+        Needs a verified card (403 `card_verification_required`). Errors: 409 `github_already_connected`.
 
         **Auth:** dashboard session only.
 
@@ -4899,21 +5367,25 @@ paths:
                 manageUrl: https://github.com/organizations/souza-labs/settings/installations/58123456
                 scaleSets:
                   - size: 2vcpu
+                    system: linux
                     label: vmarea-2vcpu
                     enabled: true
                     ready: true
                   - size: 4vcpu
+                    system: linux
                     label: vmarea-4vcpu
                     enabled: true
                     ready: true
                   - size: 8vcpu
+                    system: linux
                     label: vmarea-8vcpu
                     enabled: true
                     ready: true
                   - size: 16vcpu
+                    system: linux
                     label: vmarea-16vcpu
-                    enabled: false
-                    ready: false
+                    enabled: true
+                    ready: true
                 eligibility:
                   cardVerified: true
                   betaTermsAccepted: true
@@ -4979,7 +5451,7 @@ paths:
         - developer
         - viewer
       description: |-
-        Running jobs first. `cost` is null for roles without billing access.
+        Newest first, running jobs ahead of the rest; with `sort=oldest`, strictly by the time queued. `cost` is null for roles without billing access.
 
         **Auth:** session, or API key with scope `ci:read`.
 
@@ -5007,7 +5479,19 @@ paths:
               - 4vcpu
               - 8vcpu
               - 16vcpu
+              - 2vcpu-windows
+              - 4vcpu-windows
+              - 8vcpu-windows
           description: Filter.
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - newest
+              - oldest
+          description: Order by the time queued. Default newest.
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
         - $ref: '#/components/parameters/Limit'
@@ -5024,6 +5508,7 @@ paths:
                   - id: clx9p3k2m0300job8h4f6t7a
                     status: succeeded
                     size: 4vcpu
+                    system: linux
                     billingMode: payg
                     repository: souza-labs/api
                     workflow: ci.yml
@@ -5089,6 +5574,7 @@ paths:
                 id: clx9p3k2m0300job8h4f6t7a
                 status: succeeded
                 size: 4vcpu
+                system: linux
                 billingMode: payg
                 repository: souza-labs/api
                 workflow: ci.yml
@@ -5157,12 +5643,61 @@ paths:
                   - id: clx9p3k2m0400rjob8h4f6t7
                     reason: public_repository
                     size: 4vcpu
+                    system: linux
                     repository: souza-labs/website
                     workflow: ci.yml
                     jobName: test (node 24)
                     event: pull_request
                     githubRunUrl: https://github.com/souza-labs/website/actions/runs/12884501234
                     refusedAt: '2026-12-22T13:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /ci/repositories:
+    get:
+      operationId: listCiRepositories
+      summary: List repositories with CI jobs
+      tags:
+        - CI
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - ci:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        Repositories that had a job in the last 90 days, at most 500.
+
+        **Auth:** session, or API key with scope `ci:read`.
+
+        **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - data
+              example:
+                data:
+                  - souza-labs/api
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5206,8 +5741,8 @@ paths:
                 betaTermsAcceptedAt: '2026-12-21T11:58:00Z'
                 betaTermsVersion: '2026-12-20'
                 limits:
-                  maxPaygRunners: 4
-                  maxPaygVcpu: 16
+                  maxPaygRunners: 8
+                  maxPaygVcpu: 32
                   maxSlotsPerSize: 2
                   maxJobTimeoutMinutes: 360
         '401':
@@ -5220,7 +5755,7 @@ paths:
           $ref: '#/components/responses/InternalError'
     patch:
       operationId: updateCiSettings
-      summary: Change CI settings or accept beta terms
+      summary: Change CI settings
       tags:
         - CI
       security:
@@ -5254,7 +5789,8 @@ paths:
                   type: boolean
                 acceptBetaTermsVersion:
                   type: string
-                  description: Accepts these terms. Session only.
+                  deprecated: true
+                  description: Not needed any more. Still stored when sent. Session only.
             example:
               jobTimeoutMinutes: 120
       responses:
@@ -5271,8 +5807,8 @@ paths:
                 betaTermsAcceptedAt: '2026-12-21T11:58:00Z'
                 betaTermsVersion: '2026-12-20'
                 limits:
-                  maxPaygRunners: 4
-                  maxPaygVcpu: 16
+                  maxPaygRunners: 8
+                  maxPaygVcpu: 32
                   maxSlotsPerSize: 2
                   maxJobTimeoutMinutes: 360
         '400':
@@ -5536,6 +6072,91 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /ci/usage/report:
+    get:
+      operationId: getCiUsageReport
+      summary: Get the CI usage report
+      tags:
+        - CI
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - ci:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        Jobs that started in the period (at most 62 days), by day, repository, workflow and size, with the longest
+        jobs. Amounts and `cost` are null for roles without billing access; shares are then of time.
+        `format=csv` returns one line per day, repository, workflow and size.
+
+        **Auth:** session, or API key with scope `ci:read`.
+
+        **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: Start of the period.
+          example: '2026-12-01T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: End of the period, not included.
+          example: '2027-01-01T00:00:00Z'
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - json
+              - csv
+          description: Default json.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CiUsageReport'
+              example:
+                currency: USD
+                amount:
+                  currency: USD
+                  amount: '0.2400'
+                jobs: 1
+                seconds: 1440
+                slotSeconds: 0
+                averageStartSeconds: 9
+                days: []
+                repositories: []
+                workflows: []
+                sizes: []
+                longest: []
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /extra-ips:
     post:
       operationId: createExtraIp
@@ -5578,7 +6199,7 @@ paths:
               required:
                 - location
             example:
-              location: fra
+              location: de-germany
               vmId: null
       responses:
         '201':
@@ -5592,7 +6213,7 @@ paths:
                 address: 203.0.113.77
                 version: '4'
                 kind: extra
-                location: fra
+                location: de-germany
                 vmId: null
                 reverseDns: null
                 price:
@@ -5722,7 +6343,7 @@ paths:
                 address: 203.0.113.77
                 version: '4'
                 kind: extra
-                location: fra
+                location: de-germany
                 vmId: clx9p3k2m0100vm08h4f6t7a
                 reverseDns: null
                 price:
@@ -5786,7 +6407,7 @@ paths:
                 address: 203.0.113.77
                 version: '4'
                 kind: extra
-                location: fra
+                location: de-germany
                 vmId: null
                 reverseDns: null
                 price:
@@ -6593,7 +7214,7 @@ paths:
                   address: 203.0.113.24
                   version: '4'
                   kind: primary
-                  location: fra
+                  location: de-germany
                   vmId: clx9p3k2m0100vm08h4f6t7a
                   reverseDns: web-01.souzalabs.example
                   price: null
@@ -6602,7 +7223,7 @@ paths:
                   address: 203.0.113.77
                   version: '4'
                   kind: extra
-                  location: fra
+                  location: de-germany
                   vmId: null
                   reverseDns: null
                   price:
@@ -6676,7 +7297,7 @@ paths:
                 address: 203.0.113.24
                 version: '4'
                 kind: primary
-                location: fra
+                location: de-germany
                 vmId: clx9p3k2m0100vm08h4f6t7a
                 reverseDns: mail.souzalabs.example
                 price: null
@@ -6730,7 +7351,7 @@ paths:
               example:
                 - id: clx9p3k2m0190iso8h4f6t7a
                   name: alpine-3.21
-                  location: fra
+                  location: de-germany
                   sourceUrl: https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso
                   status: ready
                   sizeBytes: '65011712'
@@ -6794,7 +7415,7 @@ paths:
                 - sourceUrl
             example:
               name: alpine-3.21
-              location: fra
+              location: de-germany
               sourceUrl: https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso
       responses:
         '202':
@@ -6806,7 +7427,7 @@ paths:
               example:
                 id: clx9p3k2m0190iso8h4f6t7a
                 name: alpine-3.21
-                location: fra
+                location: de-germany
                 sourceUrl: https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso
                 status: downloading
                 sizeBytes: null
@@ -6896,11 +7517,11 @@ paths:
                 items:
                   $ref: '#/components/schemas/Location'
               example:
-                - code: fra
+                - code: de-germany
                   name: Frankfurt
                   countryCode: DE
                   available: true
-                - code: nyc
+                - code: united-states-ny
                   name: New York
                   countryCode: US
                   available: true
@@ -6996,6 +7617,772 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /me/invitations:
+    get:
+      operationId: listMyInvitations
+      summary: List invitations sent to you
+      tags:
+        - Organizations
+      security:
+        - session: []
+      description: 'Open invitations to the verified email address of the signed-in person. **Auth:** dashboard session only.'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MyInvitation'
+                required:
+                  - data
+              example:
+                data:
+                  - id: clx9p3k2m0003inv8h4f6t7b
+                    orgName: Souza Labs
+                    role: developer
+                    expiresAt: '2026-12-28T09:14:03Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/invitations/{invitationId}/accept:
+    post:
+      operationId: acceptMyInvitation
+      summary: Accept an invitation sent to you
+      tags:
+        - Organizations
+      security:
+        - session: []
+      description: 'Joins the organization and makes it the active one. **Auth:** dashboard session only.'
+      parameters:
+        - name: invitationId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the invitation.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                user:
+                  id: clx9p3k2m0001qz8h4f6t7b2n
+                  email: ana@example.com
+                  name: Ana Souza
+                  avatarUrl: null
+                  locale: pt-BR
+                  emailVerified: true
+                  createdAt: '2026-12-21T09:14:03Z'
+                activeOrgId: clx9p3k2m0002orgq8h4f6t7b
+                orgs:
+                  - orgId: clx9p3k2m0002orgq8h4f6t7b
+                    name: Souza Labs
+                    role: owner
+                expiresAt: '2026-12-28T09:14:03Z'
+                stepUpValidUntil: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/invitations/{invitationId}/decline:
+    post:
+      operationId: declineMyInvitation
+      summary: Decline an invitation sent to you
+      tags:
+        - Organizations
+      security:
+        - session: []
+      description: 'Closes the invitation. The organization can send a new one. **Auth:** dashboard session only.'
+      parameters:
+        - name: invitationId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the invitation.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Declined.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/authenticator:
+    post:
+      operationId: startAuthenticator
+      summary: Set up an authenticator app
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Answers a new secret. Nothing changes until `POST /me/authenticator/confirm`, within 10 minutes. Needs a recent step-up (403 `step_up_required`).
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret:
+                    type: string
+                  otpauthUri:
+                    type: string
+                required:
+                  - secret
+                  - otpauthUri
+              example:
+                secret: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+                otpauthUri: otpauth://totp/VMArea%3Aana%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=VMArea
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: removeAuthenticator
+      summary: Remove the authenticator app
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Refused when it is the last second step (409 `invalid_state`, `details.reason` `last_factor`). Needs a recent step-up.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Success.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/authenticator/confirm:
+    post:
+      operationId: confirmAuthenticator
+      summary: Confirm the authenticator app
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        The first code from the app. Turns two-step sign-in on when it was off, signs out every other session and answers the recovery codes, this one time. Otherwise `recoveryCodes` is null. Needs a recent step-up.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  pattern: ^\d{6}$
+              required:
+                - code
+            example:
+              code: '482913'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recoveryCodes:
+                    type:
+                      - array
+                      - 'null'
+                    items:
+                      type: string
+                required:
+                  - recoveryCodes
+              example:
+                recoveryCodes:
+                  - a7kq-2mzx-9wtp
+                  - b3hd-8ncr-4yvu
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/passkeys:
+    post:
+      operationId: addPasskey
+      summary: Add a passkey
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        The answer of `navigator.credentials.create` to `POST /me/passkeys/options`. Without a name it is called after the browser. Needs the same proof as the options.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passkey:
+                  $ref: '#/components/schemas/NewPasskeyAnswer'
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+              required:
+                - passkey
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+              example:
+                id: clx9p3k2m0301pky8h4f6t7b
+                name: Chrome, Windows
+                createdAt: '2026-12-22T12:00:00Z'
+                lastUsedAt: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/passkeys/offered:
+    post:
+      operationId: markPasskeyOffered
+      summary: Note that the offer to add a passkey was shown
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        The offer is made once per person.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Success.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/passkeys/options:
+    post:
+      operationId: startAddPasskey
+      summary: Start adding a passkey
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Options for `navigator.credentials.create`. Needs a recent step-up (403 `step_up_required`), or a sign-in in the last 15 minutes with an email code, a passkey or a second step. 403 `forbidden` with `details.reason` `sso_required` when the organization requires single sign-on.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCreationOptions'
+              example:
+                challenge: 3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                rp:
+                  id: vmarea.com
+                  name: VMArea
+                user:
+                  id: Y2x4OXAzazJtMDAwMXF6OGg0ZjZ0N2Iybg
+                  name: ana@example.com
+                  displayName: Ana Souza
+                pubKeyCredParams:
+                  - type: public-key
+                    alg: -7
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/passkeys/{id}:
+    patch:
+      operationId: renamePasskey
+      summary: Rename a passkey
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        **Auth:** dashboard session only.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifier.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+              required:
+                - name
+            example:
+              name: Work laptop
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+              example:
+                id: clx9p3k2m0301pky8h4f6t7b
+                name: Work laptop
+                createdAt: '2026-12-22T12:00:00Z'
+                lastUsedAt: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: removePasskey
+      summary: Remove a passkey
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Signs out every other session. Refused when it is the last second step (409 `invalid_state`, `details.reason` `last_factor`). Needs a recent step-up.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifier.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Success.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/recovery-codes:
+    post:
+      operationId: renewRecoveryCodes
+      summary: Get new recovery codes
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Ten new codes, shown this one time. The old ones stop working. Needs a recent step-up.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recoveryCodes:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - recoveryCodes
+              example:
+                recoveryCodes:
+                  - a7kq-2mzx-9wtp
+                  - b3hd-8ncr-4yvu
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/security:
+    get:
+      operationId: getMySecurity
+      summary: Get my sign-in security
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        **Auth:** dashboard session only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSecurity'
+              example:
+                passkeysAllowed: true
+                passkeys:
+                  - id: clx9p3k2m0301pky8h4f6t7b
+                    name: Chrome, Windows
+                    createdAt: '2026-12-22T12:00:00Z'
+                    lastUsedAt: '2026-12-23T08:10:00Z'
+                twoStepSince: null
+                authenticator: false
+                recoveryCodesLeft: 0
+                offerPasskey: false
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/sessions:
+    get:
+      operationId: listMySessions
+      summary: List where I am signed in
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Last used first.
+
+        **Auth:** dashboard session only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpenSession'
+                required:
+                  - data
+              example:
+                data:
+                  - id: 3f1c0a9b7d2e4c5f6a7b8c9d
+                    current: true
+                    browser: Chrome, Windows
+                    country: BR
+                    signedInAt: '2026-12-22T12:00:00Z'
+                    lastActiveAt: '2026-12-23T08:10:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: endOtherSessions
+      summary: Sign out everywhere else
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Ends every session but this one, and no browser is trusted any more.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Success.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/sessions/{id}:
+    delete:
+      operationId: endSession
+      summary: Sign out one place
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        That browser is not trusted any more.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifier.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Success.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /me/two-step:
+    post:
+      operationId: turnOnTwoStep
+      summary: Turn on two-step sign-in with a passkey
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        For a person who has a passkey (else 409 `invalid_state`, `details.reason` `last_factor`). Signs out every other session and answers the recovery codes, this one time. Needs a recent step-up.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recoveryCodes:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - recoveryCodes
+              example:
+                recoveryCodes:
+                  - a7kq-2mzx-9wtp
+                  - b3hd-8ncr-4yvu
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: turnOffTwoStep
+      summary: Turn off two-step sign-in
+      tags:
+        - Account
+      security:
+        - session: []
+      description: |-
+        Removes the authenticator app and the recovery codes. Passkeys stay. Needs a recent step-up.
+
+        **Auth:** dashboard session only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Success.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /networks:
     get:
       operationId: listNetworks
@@ -7029,7 +8416,7 @@ paths:
               example:
                 - id: clx9p3k2m0180net8h4f6t7a
                   name: backend
-                  location: fra
+                  location: de-germany
                   cidr: 10.20.0.0/24
                   status: ready
                   attachments:
@@ -7088,7 +8475,7 @@ paths:
                 - location
             example:
               name: backend
-              location: fra
+              location: de-germany
       responses:
         '201':
           description: Success.
@@ -7099,7 +8486,7 @@ paths:
               example:
                 id: clx9p3k2m0180net8h4f6t7a
                 name: backend
-                location: fra
+                location: de-germany
                 cidr: 10.20.0.0/24
                 status: creating
                 attachments: []
@@ -7160,7 +8547,7 @@ paths:
               example:
                 id: clx9p3k2m0180net8h4f6t7a
                 name: backend
-                location: fra
+                location: de-germany
                 cidr: 10.20.0.0/24
                 status: ready
                 attachments:
@@ -7290,7 +8677,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -7410,7 +8797,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -7479,7 +8866,7 @@ paths:
 
         **Auth:** dashboard session only.
 
-        **Roles:** any member.
+        **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
       responses:
         '200':
           description: Success.
@@ -7668,6 +9055,171 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/activity:
+    get:
+      operationId: listActivity
+      summary: List activity
+      tags:
+        - Activity
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        What people, API keys and VMArea support did in the organization, newest first. Entries are kept for 13 months. Work done by VMArea support shows no person and no IP address.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: actor
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Only entries of this member or API key (its id).
+        - name: area
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityArea'
+          description: Only entries of one area.
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Start of the period, inclusive.
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: End of the period, exclusive.
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - en
+              - pt-BR
+            default: en
+          description: Language of the sentences.
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+              example:
+                data:
+                  - id: clx9p3k2m0009act8h4f6t7e
+                    at: '2026-12-22T08:41:10.000Z'
+                    area: keys
+                    action: apikey.create
+                    summary: Created an API key
+                    actor:
+                      type: member
+                      id: clx9p3k2m0001qz8h4f6t7b2n
+                      name: Ana Lima
+                      email: ana@example.com
+                    target:
+                      type: api_key
+                      id: clx9p3k2m0005key8h4f6t7e
+                      name: agent-runner prod
+                    ip: 203.0.113.7
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/activity/export:
+    get:
+      operationId: exportActivity
+      summary: Export activity as CSV
+      tags:
+        - Activity
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        The newest 10,000 entries that match.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: actor
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Only entries of this member or API key (its id).
+        - name: area
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityArea'
+          description: Only entries of one area.
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Start of the period, inclusive.
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: End of the period, exclusive.
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - en
+              - pt-BR
+            default: en
+          description: Language of the sentences.
+      responses:
+        '200':
+          description: Success.
+          content:
+            text/csv:
+              schema:
+                type: string
+              example: |
+                "Time (UTC)","Person","Email","Action","Item","IP address"
+                "2026-12-22T08:41:10.000Z","Ana Lima","ana@example.com","Created an API key","agent-runner prod","203.0.113.7"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -8119,6 +9671,62 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /org/invitations/{invitationId}/resend:
+    post:
+      operationId: resendInvitation
+      summary: Send an invitation again
+      tags:
+        - Organizations
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        Emails a new link that works for 7 days; the earlier link stops working. An expired invitation can be sent again too. One email per invitation each 10 minutes: sooner is 429 `rate_limited` with `details.reason` `invitation_sent_recently` and `details.retryAfterSeconds`. The daily invitation limits count it as well. Errors: 409 `invalid_state` when it was accepted or revoked.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: invitationId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the invitation.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+              example:
+                id: clx9p3k2m0004inv8h4f6t7d
+                email: lucas@example.com
+                role: developer
+                invitedBy: clx9p3k2m0001qz8h4f6t7b2n
+                expiresAt: '2026-12-29T10:00:00Z'
+                status: pending
+                createdAt: '2026-12-21T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /org/members:
     get:
       operationId: listMembers
@@ -8466,6 +10074,747 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /sandbox-snapshots:
+    get:
+      operationId: listSandboxSnapshots
+      summary: List snapshots
+      tags:
+        - Sandbox snapshots
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - sandboxes:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        Newest first.
+
+        **Auth:** session, or API key with scope `sandboxes:read`.
+
+        **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+      parameters:
+        - name: sandboxId
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Only snapshots of this sandbox.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available:
+                    type: boolean
+                    description: Whether running sandboxes can be saved right now.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SandboxSnapshot'
+                required:
+                  - available
+                  - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /sandbox-snapshots/{snapshotId}:
+    get:
+      operationId: getSandboxSnapshot
+      summary: Get a snapshot
+      tags:
+        - Sandbox snapshots
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - sandboxes:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        One snapshot.
+
+        **Auth:** session, or API key with scope `sandboxes:read`.
+
+        **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+      parameters:
+        - name: snapshotId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier or name of the snapshot.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxSnapshot'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteSandboxSnapshot
+      summary: Delete a snapshot
+      tags:
+        - Sandbox snapshots
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - sandboxes:write
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Deletes the snapshot with all its tags. Sandboxes started from it keep running.
+
+        **Auth:** session, or API key with scope `sandboxes:write`.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: snapshotId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier or name of the snapshot.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Done. No content.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: List webhooks
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookList'
+              example:
+                data:
+                  - id: clx9p3k2m0007whk8h4f6t7e
+                    url: https://example.com/webhooks/vmarea
+                    description: Agent orchestrator
+                    events:
+                      - sandbox.paused
+                      - sandbox.ended
+                    status: 'on'
+                    offReason: null
+                    createdAt: '2026-12-22T08:00:00.000Z'
+                    lastSuccessAt: '2026-12-22T08:41:10.000Z'
+                    previousSecretUntil: null
+                limit: 5
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createWebhook
+      summary: Add a webhook
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        The address must be public and use HTTPS on the standard port. The signing secret is returned once. An organization can have 5 webhooks.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreate'
+            example:
+              url: https://example.com/webhooks/vmarea
+              events:
+                - sandbox.paused
+                - sandbox.ended
+              description: Agent orchestrator
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookWithSecret'
+              example:
+                id: clx9p3k2m0007whk8h4f6t7e
+                url: https://example.com/webhooks/vmarea
+                description: Agent orchestrator
+                events:
+                  - sandbox.paused
+                  - sandbox.ended
+                status: 'on'
+                offReason: null
+                createdAt: '2026-12-22T08:00:00.000Z'
+                lastSuccessAt: null
+                previousSecretUntil: null
+                secret: whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo=
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks/{webhookId}:
+    get:
+      operationId: getWebhook
+      summary: Get a webhook
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+              example:
+                id: clx9p3k2m0007whk8h4f6t7e
+                url: https://example.com/webhooks/vmarea
+                description: Agent orchestrator
+                events:
+                  - sandbox.paused
+                  - sandbox.ended
+                status: 'on'
+                offReason: null
+                createdAt: '2026-12-22T08:00:00.000Z'
+                lastSuccessAt: '2026-12-22T08:41:10.000Z'
+                previousSecretUntil: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateWebhook
+      summary: Change a webhook
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        `enabled: true` turns a webhook on again after it was switched off. Events of the time it was off are not sent later.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookUpdate'
+            example:
+              events:
+                - sandbox.ended
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+              example:
+                id: clx9p3k2m0007whk8h4f6t7e
+                url: https://example.com/webhooks/vmarea
+                description: Agent orchestrator
+                events:
+                  - sandbox.ended
+                status: 'on'
+                offReason: null
+                createdAt: '2026-12-22T08:00:00.000Z'
+                lastSuccessAt: '2026-12-22T08:41:10.000Z'
+                previousSecretUntil: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteWebhook
+      summary: Remove a webhook
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        Its deliveries are removed too.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks/{webhookId}/rotate-secret:
+    post:
+      operationId: rotateWebhookSecret
+      summary: Replace the signing secret
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        The new secret is returned once. For 24 hours every event is signed with both secrets.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookWithSecret'
+              example:
+                id: clx9p3k2m0007whk8h4f6t7e
+                url: https://example.com/webhooks/vmarea
+                description: Agent orchestrator
+                events:
+                  - sandbox.paused
+                  - sandbox.ended
+                status: 'on'
+                offReason: null
+                createdAt: '2026-12-22T08:00:00.000Z'
+                lastSuccessAt: '2026-12-22T08:41:10.000Z'
+                previousSecretUntil: '2026-12-23T08:41:10.000Z'
+                secret: whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo=
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks/{webhookId}/test:
+    post:
+      operationId: testWebhook
+      summary: Send a test event
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        Sends one `webhook.test` event, without retries. Read the delivery for the result.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+              example:
+                id: clx9p3k2m0008dlv8h4f6t7e
+                eventId: evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e
+                eventType: webhook.test
+                status: pending
+                attempts: 0
+                createdAt: '2026-12-22T08:41:09.000Z'
+                lastAttemptAt: null
+                nextAttemptAt: '2026-12-22T08:41:09.000Z'
+                responseStatus: null
+                responseSnippet: null
+                durationMs: null
+                error: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks/{webhookId}/deliveries:
+    get:
+      operationId: listWebhookDeliveries
+      summary: List deliveries
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        Newest first. Kept for 14 days.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - delivered
+              - failed
+          description: Only deliveries in this state.
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryPage'
+              example:
+                data:
+                  - id: clx9p3k2m0008dlv8h4f6t7e
+                    eventId: evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e
+                    eventType: sandbox.ended
+                    status: delivered
+                    attempts: 1
+                    createdAt: '2026-12-22T08:41:09.000Z'
+                    lastAttemptAt: '2026-12-22T08:41:10.000Z'
+                    nextAttemptAt: null
+                    responseStatus: 200
+                    responseSnippet: ok
+                    durationMs: 84
+                    error: null
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks/{webhookId}/deliveries/{deliveryId}:
+    get:
+      operationId: getWebhookDelivery
+      summary: Get a delivery
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        With the body that was sent.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the delivery.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryDetail'
+              example:
+                id: clx9p3k2m0008dlv8h4f6t7e
+                eventId: evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e
+                eventType: sandbox.ended
+                status: delivered
+                attempts: 1
+                createdAt: '2026-12-22T08:41:09.000Z'
+                lastAttemptAt: '2026-12-22T08:41:10.000Z'
+                nextAttemptAt: null
+                responseStatus: 200
+                responseSnippet: ok
+                durationMs: 84
+                error: null
+                payload:
+                  id: evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e
+                  type: sandbox.ended
+                  createdAt: '2026-12-22T08:41:09.000Z'
+                  data:
+                    sandboxId: i1a2b3c4d5e6f7g8h9j0k
+                    templateId: tpl_base
+                    metadata:
+                      user: '42'
+                    sandboxCreatedAt: '2026-12-22T08:00:00.000Z'
+                    reason: timeout
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /org/webhooks/{webhookId}/deliveries/{deliveryId}/resend:
+    post:
+      operationId: resendWebhookDelivery
+      summary: Send an event again
+      tags:
+        - Webhooks
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+      description: |-
+        The same event with the same id.
+
+        **Auth:** dashboard session only.
+
+        **Roles:** `owner`, `admin`.
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the webhook.
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the delivery.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+              example:
+                id: clx9p3k2m0008dlv8h4f6t7e
+                eventId: evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e
+                eventType: sandbox.ended
+                status: pending
+                attempts: 0
+                createdAt: '2026-12-22T08:41:09.000Z'
+                lastAttemptAt: '2026-12-22T08:41:10.000Z'
+                nextAttemptAt: '2026-12-22T09:00:00.000Z'
+                responseStatus: 200
+                responseSnippet: ok
+                durationMs: 84
+                error: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -9000,6 +11349,13 @@ paths:
         **Auth:** session, or API key with scope `sandboxes:read`.
 
         **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+      parameters:
+        - name: template
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Template name or id. Adds `sizes`, the sizes a sandbox from it can have. `hourlyRate` is left out until the organization has a currency.
       responses:
         '200':
           description: Success.
@@ -9065,6 +11421,25 @@ paths:
                       - runningVcpu
                       - pausedSandboxes
                       - customTemplates
+                  sizes:
+                    type: array
+                    description: Only with `template`.
+                    items:
+                      type: object
+                      properties:
+                        vcpu:
+                          type: integer
+                        memoryMib:
+                          type: integer
+                        default:
+                          type: boolean
+                          description: Used when a create names no size.
+                        hourlyRate:
+                          $ref: '#/components/schemas/MoneyDecimal'
+                      required:
+                        - vcpu
+                        - memoryMib
+                        - default
                 required:
                   - plan
                   - limits
@@ -9993,6 +12368,70 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /sandboxes/{sandboxId}/snapshots:
+    post:
+      operationId: createSandboxSnapshot
+      summary: Save a snapshot of a running sandbox
+      tags:
+        - Sandbox snapshots
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - sandboxes:write
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Saves files and memory. The sandbox stops for a moment and runs on. Start sandboxes from it with `template` set to its `ref`. A name in use moves to the new snapshot. Everything in memory is copied, secrets included. Errors: 409 `invalid_state` when the sandbox is not running, 422 `quota_exceeded`, 501 `not_available`.
+
+        **Auth:** session, or API key with scope `sandboxes:write`.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: sandboxId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the sandbox.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 257
+                  description: Name, or `name:tag`. Letters, digits, "-" and "_".
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxSnapshot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /sandboxes/{sandboxId}/pause:
     post:
       operationId: pauseSandbox
@@ -10405,6 +12844,270 @@ paths:
                 agentToken: sat_2Lp8Vb5Qx1Mn
                 trafficToken: null
                 expiresAt: '2026-12-22T15:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /sandboxes/{sandboxId}/terminals:
+    post:
+      operationId: openSandboxTerminal
+      summary: Open the dashboard terminal
+      tags:
+        - Sandboxes
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Starts a shell, or joins the running one with `pid`. The answer stays open and carries the output.
+
+        **Auth:** session only. API keys use a terminal through an SDK.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: sandboxId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the sandbox.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cols:
+                  type: integer
+                  minimum: 2
+                  maximum: 500
+                rows:
+                  type: integer
+                  minimum: 1
+                  maximum: 300
+                pid:
+                  type: integer
+                  minimum: 1
+              required:
+                - cols
+                - rows
+              additionalProperties: false
+      responses:
+        '200':
+          description: Server-sent events. `ready` has the `pid`, `output` has base64 `data`, `exit` has the `exitCode`, `closed` means access or the sandbox ended.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /sandboxes/{sandboxId}/terminals/{pid}/input:
+    post:
+      operationId: sendSandboxTerminalInput
+      summary: Type into the terminal
+      tags:
+        - Sandboxes
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Sends keystrokes, base64 encoded, to the shell.
+
+        **Auth:** session only. API keys use a terminal through an SDK.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: sandboxId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the sandbox.
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Process id of the shell, from the `ready` event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: string
+                  format: byte
+                  maxLength: 90000
+              required:
+                - data
+              additionalProperties: false
+      responses:
+        '204':
+          description: Done.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /sandboxes/{sandboxId}/terminals/{pid}/resize:
+    post:
+      operationId: resizeSandboxTerminal
+      summary: Resize the terminal
+      tags:
+        - Sandboxes
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Tells the shell the new window size.
+
+        **Auth:** session only. API keys use a terminal through an SDK.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: sandboxId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the sandbox.
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Process id of the shell, from the `ready` event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cols:
+                  type: integer
+                  minimum: 2
+                  maximum: 500
+                rows:
+                  type: integer
+                  minimum: 1
+                  maximum: 300
+              required:
+                - cols
+                - rows
+              additionalProperties: false
+      responses:
+        '204':
+          description: Done.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /sandboxes/{sandboxId}/terminals/{pid}:
+    delete:
+      operationId: closeSandboxTerminal
+      summary: Close the terminal
+      tags:
+        - Sandboxes
+      security:
+        - session: []
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Ends the shell.
+
+        **Auth:** session only. API keys use a terminal through an SDK.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: sandboxId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the sandbox.
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Process id of the shell, from the `ready` event.
+      responses:
+        '204':
+          description: Done.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -10882,7 +13585,7 @@ paths:
                     vcpu: 4
                     memoryMib: 16384
                     diskGb: 160
-                    location: fra
+                    location: de-germany
                     image:
                       id: clx9p3k2m0110img8h4f6t7a
                       slug: ubuntu-24.04
@@ -11010,7 +13713,7 @@ paths:
               name: web-01
               hostname: web-01.souzalabs.example
               planCode: vm.large
-              location: fra
+              location: de-germany
               imageId: clx9p3k2m0110img8h4f6t7a
               sshKeyIds:
                 - clx9p3k2m0150ssh8h4f6t7a
@@ -11035,7 +13738,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -11120,7 +13823,7 @@ paths:
                 - id: clx9p3k2m0101vm08h4f6t7a
                   name: old-db
                   planCode: vm.medium
-                  location: nyc
+                  location: united-states-ny
                   deletedAt: '2026-12-15T08:00:00Z'
                   restorableUntil: '2026-12-29T08:00:00Z'
                   restorePrice:
@@ -11193,7 +13896,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -11296,9 +13999,9 @@ paths:
                     currency: USD
                     amountMinor: '180'
                   locations:
-                    - code: fra
+                    - code: de-germany
                       available: true
-                    - code: nyc
+                    - code: united-states-ny
                       available: true
                 - code: vm.large
                   name: Large
@@ -11314,9 +14017,9 @@ paths:
                     currency: USD
                     amountMinor: '480'
                   locations:
-                    - code: fra
+                    - code: de-germany
                       available: true
-                    - code: nyc
+                    - code: united-states-ny
                       available: false
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -11369,7 +14072,7 @@ paths:
                 vcpu: 4
                 memoryMib: 16384
                 diskGb: 160
-                location: fra
+                location: de-germany
                 image:
                   id: clx9p3k2m0110img8h4f6t7a
                   slug: ubuntu-24.04
@@ -11469,7 +14172,7 @@ paths:
                 vcpu: 4
                 memoryMib: 16384
                 diskGb: 160
-                location: fra
+                location: de-germany
                 image:
                   id: clx9p3k2m0110img8h4f6t7a
                   slug: ubuntu-24.04
@@ -11565,7 +14268,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -11696,7 +14399,7 @@ paths:
         - admin
         - developer
       description: |-
-        Erases the disk. IP addresses and firewalls are kept. Errors: 422 `confirmation_required`.
+        Erases the disk and all snapshots of the server. Backups, IP addresses and firewalls are kept. Errors: 422 `confirmation_required`.
 
         **Auth:** session, or API key with scope `vms:write`.
 
@@ -11759,7 +14462,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -11957,7 +14660,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -12060,7 +14763,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -12163,7 +14866,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -12278,7 +14981,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -12395,7 +15098,7 @@ paths:
                 vcpu: 4
                 memoryMib: 16384
                 diskGb: 160
-                location: fra
+                location: de-germany
                 image:
                   id: clx9p3k2m0110img8h4f6t7a
                   slug: ubuntu-24.04
@@ -12661,7 +15364,7 @@ paths:
         - admin
         - developer
       description: |-
-        Overwrites the server's disk with the backup.
+        Overwrites the server's disk with the backup and erases all snapshots of the server.
 
         **Auth:** session, or API key with scope `backups:write`.
 
@@ -12711,7 +15414,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -12865,7 +15568,7 @@ paths:
                 vcpu: 4
                 memoryMib: 16384
                 diskGb: 160
-                location: fra
+                location: de-germany
                 image:
                   id: clx9p3k2m0110img8h4f6t7a
                   slug: ubuntu-24.04
@@ -13041,7 +15744,7 @@ paths:
                 vcpu: 4
                 memoryMib: 16384
                 diskGb: 160
-                location: fra
+                location: de-germany
                 image:
                   id: clx9p3k2m0110img8h4f6t7a
                   slug: ubuntu-24.04
@@ -13149,7 +15852,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -13249,7 +15952,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -13427,7 +16130,7 @@ paths:
                 vcpu: 4
                 memoryMib: 16384
                 diskGb: 160
-                location: fra
+                location: de-germany
                 image:
                   id: clx9p3k2m0110img8h4f6t7a
                   slug: ubuntu-24.04
@@ -13518,8 +16221,9 @@ paths:
                   sizeBytes: '4294967296'
                   accruedCost:
                     currency: USD
-                    amount: '0.0118'
+                    amount: '0'
                   createdAt: '2026-12-21T12:00:00Z'
+                  expiresAt: '2026-12-28T12:00:00Z'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -13545,7 +16249,7 @@ paths:
         - admin
         - developer
       description: |-
-        Errors: 429 `quota_exceeded`, 409 `vm_busy`.
+        One free snapshot per server. It is deleted 7 days after it was taken (`expiresAt`). It is on the same machine as the server, so it is not a backup: a rebuild, a restore from a backup and deleting the server erase it. Errors: 429 `quota_exceeded` when the server already has a snapshot, 409 `vm_busy`.
 
         **Auth:** session, or API key with scope `vms:write`.
 
@@ -13594,6 +16298,7 @@ paths:
                   currency: USD
                   amount: '0'
                 createdAt: '2026-12-21T12:00:00Z'
+                expiresAt: '2026-12-28T12:00:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -13730,7 +16435,7 @@ paths:
                   vcpu: 4
                   memoryMib: 16384
                   diskGb: 160
-                  location: fra
+                  location: de-germany
                   image:
                     id: clx9p3k2m0110img8h4f6t7a
                     slug: ubuntu-24.04
@@ -13786,6 +16491,300 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /vms/{vmId}/windows-licence:
+    get:
+      operationId: getVmWindowsLicence
+      summary: Windows licence of a server
+      tags:
+        - 'Cloud VMs: actions'
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - vms:read
+      x-roles:
+        - owner
+        - admin
+        - billing
+        - developer
+        - viewer
+      description: |-
+        The end of the Windows trial is an estimate until you check the server once. Errors: 400 `invalid_request` for a Linux server.
+
+        **Auth:** session, or API key with scope `vms:read`.
+
+        **Roles:** any member.
+      parameters:
+        - name: vmId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the vm.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WindowsLicence'
+              example:
+                state: evaluation
+                edition: standard
+                endsAt: '2027-06-19T09:30:00Z'
+                estimated: false
+                extensionsLeft: 1
+                activationProblem: null
+                checkedAt: '2026-12-22T10:00:00Z'
+                keyEnteredAt: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /vms/{vmId}/windows-licence/check:
+    post:
+      operationId: checkVmWindowsLicence
+      summary: Read the Windows licence from the server
+      tags:
+        - 'Cloud VMs: actions'
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - vms:write
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Asks Windows on the running server and stores the answer. Errors: 409 `invalid_state` when the server is off, 409 `vm_busy`. The action fails with `guest_silent` when Windows does not answer.
+
+        **Auth:** session, or API key with scope `vms:write`.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: vmId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the vm.
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VmActionAccepted'
+              example:
+                vm:
+                  id: clx9p3k2m0100vm08h4f6t7a
+                  name: win-01
+                  hostname: win-01.souzalabs.example
+                  status: RUNNING
+                  lifecycle: ACTIVE
+                  planCode: vm.large
+                  vcpu: 4
+                  memoryMib: 16384
+                  diskGb: 160
+                  location: de-germany
+                  image:
+                    id: clx9p3k2m0110img8h4f6t7a
+                    slug: windows-server-2025
+                    name: Windows Server 2025
+                  osFamily: WINDOWS
+                  ips:
+                    - id: clx9p3k2m0120ip08h4f6t7a
+                      address: 203.0.113.24
+                      version: '4'
+                      kind: primary
+                      reverseDns: win-01.souzalabs.example
+                  privateNetwork: null
+                  firewallIds:
+                    - clx9p3k2m0130fw08h4f6t7a
+                  backupAddOn: true
+                  protected: false
+                  labels:
+                    env: prod
+                  isoMounted: null
+                  subscriptionId: clx9p3k2m0060sub8h4f6t7a
+                  price:
+                    currency: USD
+                    amountMinor: '2880'
+                  nextRenewalAt: '2027-01-21T09:30:00Z'
+                  unpaid: null
+                  busyAction: check_licence
+                  createdAt: '2026-12-21T09:30:00Z'
+                action:
+                  id: clx9p3k2m0140act8h4f6t7a
+                  vmId: clx9p3k2m0100vm08h4f6t7a
+                  type: check_licence
+                  status: queued
+                  progress: 0
+                  error: null
+                  createdAt: '2026-12-22T10:00:00Z'
+                  startedAt: null
+                  completedAt: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /vms/{vmId}/windows-licence/key:
+    post:
+      operationId: enterVmWindowsLicenceKey
+      summary: Enter a Windows licence key
+      tags:
+        - 'Cloud VMs: actions'
+      security:
+        - session: []
+        - apiKey: []
+      x-scopes:
+        - vms:write
+      x-roles:
+        - owner
+        - admin
+        - developer
+      description: |-
+        Hands your key to Windows on the running server and accepts the Microsoft licence terms for you. The key is never stored, and an `Idempotency-Key` header is ignored. The server is not restarted: restart it yourself when `state` is `restart_needed`. Errors: 409 `invalid_state` when the server is off, 409 `conflict` when Windows does not answer, 409 `vm_busy`. The action can fail with `licence_key_invalid`, `licence_key_blocked`, `licence_key_used_up`, `licence_volume_server`, `licence_wrong_edition`, `licence_domain_controller`, `licence_not_activated`, `licence_failed` or `licence_unknown`.
+
+        **Auth:** session, or API key with scope `vms:write`.
+
+        **Roles:** `owner`, `admin`, `developer`.
+      parameters:
+        - name: vmId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Identifier of the vm.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                edition:
+                  type: string
+                  enum:
+                    - standard
+                    - datacenter
+                  description: The edition the key belongs to.
+                key:
+                  type: string
+                  writeOnly: true
+                  pattern: ^\s*([A-Za-z0-9]{5}-){4}[A-Za-z0-9]{5}\s*$
+                  description: Your Windows Server product key. Never stored or returned.
+              required:
+                - edition
+                - key
+            example:
+              edition: standard
+              key: ABCDE-12345-ABCDE-12345-ABCDE
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VmActionAccepted'
+              example:
+                vm:
+                  id: clx9p3k2m0100vm08h4f6t7a
+                  name: win-01
+                  hostname: win-01.souzalabs.example
+                  status: RUNNING
+                  lifecycle: ACTIVE
+                  planCode: vm.large
+                  vcpu: 4
+                  memoryMib: 16384
+                  diskGb: 160
+                  location: de-germany
+                  image:
+                    id: clx9p3k2m0110img8h4f6t7a
+                    slug: windows-server-2025
+                    name: Windows Server 2025
+                  osFamily: WINDOWS
+                  ips:
+                    - id: clx9p3k2m0120ip08h4f6t7a
+                      address: 203.0.113.24
+                      version: '4'
+                      kind: primary
+                      reverseDns: win-01.souzalabs.example
+                  privateNetwork: null
+                  firewallIds:
+                    - clx9p3k2m0130fw08h4f6t7a
+                  backupAddOn: true
+                  protected: false
+                  labels:
+                    env: prod
+                  isoMounted: null
+                  subscriptionId: clx9p3k2m0060sub8h4f6t7a
+                  price:
+                    currency: USD
+                    amountMinor: '2880'
+                  nextRenewalAt: '2027-01-21T09:30:00Z'
+                  unpaid: null
+                  busyAction: enter_licence
+                  createdAt: '2026-12-21T09:30:00Z'
+                action:
+                  id: clx9p3k2m0140act8h4f6t7a
+                  vmId: clx9p3k2m0100vm08h4f6t7a
+                  type: enter_licence
+                  status: queued
+                  progress: 0
+                  error: null
+                  createdAt: '2026-12-22T10:00:00Z'
+                  startedAt: null
+                  completedAt: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /account/legal:
     get:
       operationId: getLegalStatus
@@ -13794,7 +16793,7 @@ paths:
         - Compliance
       security:
         - session: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Lists the current Terms, Privacy and other documents, the version this user accepted and whether a new version must be accepted before it takes effect.'
+      description: 'Lists the current Terms, Privacy and other documents, the version this user accepted and whether a new version must be accepted before it takes effect.'
       responses:
         '200':
           description: Success.
@@ -13820,7 +16819,7 @@ paths:
         - Compliance
       security:
         - session: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Records acceptance with IP, user agent and country. Accepting a version that is not current returns 409 `legal_version_not_current`.'
+      description: 'Records acceptance with IP, user agent and country. Accepting a version that is not current returns 409 `legal_version_not_current`.'
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -13930,7 +16929,7 @@ paths:
         - Compliance
       security:
         - session: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Consent is off until the user opts in.'
+      description: 'Consent is off until the user opts in.'
       responses:
         '200':
           description: Success.
@@ -13955,7 +16954,7 @@ paths:
         - Compliance
       security:
         - session: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Each change appends a consent record. Withdrawing marketing consent also adds a marketing-scope email suppression.'
+      description: 'Each change appends a consent record. Withdrawing marketing consent also adds a marketing-scope email suppression.'
       requestBody:
         required: true
         content:
@@ -13997,7 +16996,7 @@ paths:
       tags:
         - Compliance
       security: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Auth:** none. Target of the List-Unsubscribe-Post header and the email footer link. The token is a signed, single-purpose value from the email. Always answers 204 so it cannot be used to test addresses.'
+      description: '**Auth:** none. Target of the List-Unsubscribe-Post header and the email footer link. The token is a signed, single-purpose value from the email. Always answers 204 so it cannot be used to test addresses.'
       requestBody:
         required: true
         content:
@@ -14032,7 +17031,7 @@ paths:
         - owner
         - admin
         - billing
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Consumers can cancel within 14 days of a top-up unless they gave up that right at checkout (409 `conflict`, reason `withdrawal_waived`). Business accounts get 403 `withdrawal_not_available`.'
+      description: '**Roles:** `owner`, `admin`, `billing`. Consumers can cancel within 14 days of a top-up unless they gave up that right at checkout (409 `conflict`, reason `withdrawal_waived`). Business accounts get 403 `withdrawal_not_available`.'
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -14076,7 +17075,7 @@ paths:
         - owner
         - admin
         - billing
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff. For top-ups only: a plan, CI slot or Cloud VM is cancelled with `POST /billing/subscriptions/{subscriptionId}/cancellation`, which refunds the price paid less the part used.'
+      description: '**Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff. For top-ups only: a plan, CI slot or Cloud VM is cancelled with `POST /billing/subscriptions/{subscriptionId}/cancellation`, which refunds the price paid less the part used.'
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -14124,7 +17123,7 @@ paths:
         - Compliance
       security:
         - session: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Export, erasure and other data-protection requests for the signed-in user.'
+      description: 'Export, erasure and other data-protection requests for the signed-in user.'
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -14164,7 +17163,7 @@ paths:
         - Compliance
       security:
         - session: []
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Answered within one month. Erasure of an org owner with an open balance or invoices is held until closure (D-263). Repeat requests while one is open return 409 `data_request_open`.'
+      description: 'Answered within one month. Erasure of an org owner with an open balance or invoices is held until closure. Repeat requests while one is open return 409 `data_request_open`.'
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -14218,7 +17217,7 @@ paths:
         - owner
         - admin
         - billing
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Standard organizations get `planTier: STANDARD` and nulls.'
+      description: '**Roles:** `owner`, `admin`, `billing`. Standard organizations get `planTier: STANDARD` and nulls.'
       responses:
         '200':
           description: Success.
@@ -14247,7 +17246,7 @@ paths:
       x-roles:
         - owner
         - admin
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`. Enterprise only (403 `enterprise_required`).'
+      description: '**Roles:** `owner`, `admin`. Enterprise only (403 `enterprise_required`).'
       responses:
         '200':
           description: Success.
@@ -14278,7 +17277,7 @@ paths:
       x-roles:
         - owner
         - admin
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`. Returns a short-lived link to the hosted setup portal. `directorySync` needs the SCIM add-on.'
+      description: '**Roles:** `owner`, `admin`. Returns a short-lived link to the hosted setup portal. `directorySync` needs the SCIM add-on.'
       requestBody:
         required: true
         content:
@@ -14332,7 +17331,7 @@ paths:
         - session: []
       x-roles:
         - owner
-      description: '**Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`. With `enforced: true`, members on the domains can only sign in through SSO. The caller must be able to sign in through SSO first (409 `sso_not_verified`).'
+      description: '**Roles:** `owner`. With `enforced: true`, members on the domains can only sign in through SSO. The caller must be able to sign in through SSO first (409 `sso_not_verified`).'
       parameters:
         - name: connectionId
           in: path
@@ -14409,7 +17408,7 @@ paths:
                   - { key: vms.extraIps, value: 1, used: 0, source: level }
                   - { key: sandboxes.concurrent, value: 20, used: 3, source: plan }
                   - { key: sandboxes.vcpu, value: 32, used: 6, source: plan }
-                  - { key: ci.maxPaygRunners, value: 20, used: 0, source: plan }
+                  - { key: ci.maxPaygRunners, value: 8, used: 0, source: plan }
                   - { key: ci.vcpu, value: 32, used: 0, source: plan }
                 next:
                   level: verified
@@ -15473,6 +18472,320 @@ components:
               description: Full key `vma_live_<32 base62>`. Shown once.
           required:
             - secret
+    ActivityArea:
+      type: string
+      enum:
+        - access
+        - keys
+        - servers
+        - sandboxes
+        - ci
+        - account
+    ActivityEntry:
+      type: object
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        area:
+          $ref: '#/components/schemas/ActivityArea'
+        action:
+          type: string
+          description: Machine name of the action.
+        summary:
+          type: string
+          description: The action in plain words.
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - member
+                - api_key
+                - support
+            id:
+              type:
+                - string
+                - 'null'
+            name:
+              type:
+                - string
+                - 'null'
+            email:
+              type:
+                - string
+                - 'null'
+          required:
+            - type
+            - id
+            - name
+            - email
+        target:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type:
+                    - string
+                    - 'null'
+                id:
+                  type:
+                    - string
+                    - 'null'
+                name:
+                  type: string
+              required:
+                - type
+                - id
+                - name
+            - type: 'null'
+        ip:
+          type:
+            - string
+            - 'null'
+      required:
+        - id
+        - at
+        - area
+        - action
+        - summary
+        - actor
+        - target
+        - ip
+    ActivityPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: Cursor for the next page; null on the last page.
+      required:
+        - data
+        - nextCursor
+    WebhookEvent:
+      type: string
+      enum:
+        - sandbox.created
+        - sandbox.paused
+        - sandbox.resumed
+        - sandbox.ended
+        - server.started
+        - server.stopped
+        - server.action_failed
+        - ci.job.finished
+        - balance.low
+    Webhook:
+      type: object
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        status:
+          type: string
+          enum:
+            - 'on'
+            - failing
+            - 'off'
+          description: '`failing`: nothing was accepted since the first failure.'
+        offReason:
+          oneOf:
+            - type: string
+              enum:
+                - customer
+                - failing
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        lastSuccessAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        previousSecretUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Until then events are also signed with the secret before the present one.
+      required:
+        - id
+        - url
+        - description
+        - events
+        - status
+        - offReason
+        - createdAt
+        - lastSuccessAt
+        - previousSecretUntil
+    WebhookWithSecret:
+      allOf:
+        - $ref: '#/components/schemas/Webhook'
+        - type: object
+          properties:
+            secret:
+              type: string
+              description: Signing secret, `whsec_` and base64. Shown once.
+          required:
+            - secret
+    WebhookList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Webhook'
+        limit:
+          type: integer
+          description: Webhooks an organization can have.
+      required:
+        - data
+        - limit
+    WebhookCreate:
+      type: object
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+          minItems: 1
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+      required:
+        - url
+        - events
+      additionalProperties: false
+    WebhookUpdate:
+      type: object
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+          minItems: 1
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+        enabled:
+          type: boolean
+      additionalProperties: false
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: string
+        eventId:
+          type: string
+          description: The same for every try. Use it to ignore repeats.
+        eventType:
+          type: string
+          description: A `WebhookEvent`, or `webhook.test`.
+        status:
+          type: string
+          enum:
+            - pending
+            - delivered
+            - failed
+        attempts:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        lastAttemptAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        nextAttemptAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        responseStatus:
+          type:
+            - integer
+            - 'null'
+          description: HTTP status your server answered with.
+        responseSnippet:
+          type:
+            - string
+            - 'null'
+          description: Start of the answer, at most 500 characters.
+        durationMs:
+          type:
+            - integer
+            - 'null'
+        error:
+          type:
+            - string
+            - 'null'
+          description: 'Why the last try failed: `bad_status`, `redirect`, `timeout`, `certificate`, `connection_refused`, `connection_failed`, `address_not_found`, `address_refused` or `switched_off`.'
+      required:
+        - id
+        - eventId
+        - eventType
+        - status
+        - attempts
+        - createdAt
+        - lastAttemptAt
+        - nextAttemptAt
+        - responseStatus
+        - responseSnippet
+        - durationMs
+        - error
+    WebhookDeliveryPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: Cursor for the next page; null on the last page.
+      required:
+        - data
+        - nextCursor
+    WebhookDeliveryDetail:
+      allOf:
+        - $ref: '#/components/schemas/WebhookDelivery'
+        - type: object
+          properties:
+            payload:
+              type: object
+              additionalProperties: true
+          required:
+            - payload
     ApiKeyPage:
       type: object
       properties:
@@ -15626,7 +18939,7 @@ components:
             - LOW
             - ZERO_GRACE
             - DEPLETED
-          description: Balance state (spec 00 §3.5).
+          description: Balance state.
         available:
           $ref: '#/components/schemas/MoneyMinor'
         purchased:
@@ -15639,11 +18952,12 @@ components:
           $ref: '#/components/schemas/MoneyDecimal'
         burnPerHour:
           $ref: '#/components/schemas/MoneyDecimal'
+          description: What everything costs an hour now. Sandboxes, CI jobs and stored snapshots at today's prices, plus the monthly price of servers and plans spread over the month.
         runwayHours:
           type:
             - integer
             - 'null'
-          description: Hours until zero at current burn; null when burn is 0.
+          description: Hours until the balance can no longer pay for current use or a renewal, up to five years (43800). Null when nothing takes from the balance, also when renewals go to a saved card.
         monthToDate:
           type: array
           items:
@@ -15730,6 +19044,95 @@ components:
         - frozen
         - trustTier
         - status
+    PaymentMeans:
+      type: object
+      description: What a payment was made with.
+      properties:
+        paymentId:
+          type: string
+          description: Opaque identifier.
+        method:
+          type: string
+          enum:
+            - card
+            - crypto
+            - manual
+          description: '`manual` is a bank transfer or another payment made to us directly.'
+        methodType:
+          type:
+            - string
+            - 'null'
+          description: For example `card`, `link`, `paypal` or `pix`.
+        brand:
+          type:
+            - string
+            - 'null'
+          description: Card brand, for example `visa`.
+        last4:
+          type:
+            - string
+            - 'null'
+          description: Last four digits of the card.
+      required:
+        - paymentId
+        - method
+        - methodType
+        - brand
+        - last4
+    DocumentPayment:
+      allOf:
+        - $ref: '#/components/schemas/PaymentMeans'
+        - type: object
+          properties:
+            invoice:
+              description: The invoice this payment was taken for. Null for a top-up.
+              type:
+                - object
+                - 'null'
+              properties:
+                id:
+                  type: string
+                  description: Opaque identifier.
+                reference:
+                  type: string
+              required:
+                - id
+                - reference
+            receipt:
+              description: On a credit note, the receipt it belongs to.
+              type:
+                - object
+                - 'null'
+              properties:
+                id:
+                  type: string
+                  description: Opaque identifier.
+                number:
+                  type: string
+              required:
+                - id
+                - number
+          required:
+            - invoice
+            - receipt
+    MyInvitation:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Opaque identifier.
+        orgName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - orgName
+        - role
+        - expiresAt
     BillingDocument:
       type: object
       properties:
@@ -15765,6 +19168,11 @@ components:
           type:
             - string
             - 'null'
+        payment:
+          description: The payment behind a receipt or a credit note. Null for a statement.
+          anyOf:
+            - $ref: '#/components/schemas/DocumentPayment'
+            - type: 'null'
         pdfUrl:
           type: string
           description: Path of the PDF download endpoint.
@@ -16130,8 +19538,21 @@ components:
                   - 4vcpu
                   - 8vcpu
                   - 16vcpu
+                  - 2vcpu-windows
+                  - 4vcpu-windows
+                  - 8vcpu-windows
+              system:
+                type: string
+                enum:
+                  - linux
+                  - windows
               label:
                 type: string
+              pricePerMinute:
+                description: What this organization pays per minute; null without a billing currency.
+                oneOf:
+                  - $ref: '#/components/schemas/MoneyDecimal'
+                  - type: 'null'
               enabled:
                 type: boolean
               ready:
@@ -16149,8 +19570,41 @@ components:
                   - github_access
                   - github_unreachable
                   - null
+              images:
+                type: array
+                description: Ubuntu versions of this size in service, each with its own label. They share price, limits and flat slots. Empty for Windows.
+                items:
+                  type: object
+                  properties:
+                    image:
+                      type: string
+                      enum:
+                        - ubuntu-24.04
+                        - ubuntu-26.04
+                    label:
+                      type: string
+                    enabled:
+                      type: boolean
+                    ready:
+                      type: boolean
+                    problem:
+                      type:
+                        - string
+                        - 'null'
+                      enum:
+                        - connected_elsewhere
+                        - github_access
+                        - github_unreachable
+                        - null
+                  required:
+                    - image
+                    - label
+                    - enabled
+                    - ready
+                    - problem
             required:
               - size
+              - system
               - label
               - enabled
               - ready
@@ -16161,6 +19615,8 @@ components:
               type: boolean
             betaTermsAccepted:
               type: boolean
+              deprecated: true
+              description: Always true.
             hold:
               type: string
               enum:
@@ -16208,6 +19664,23 @@ components:
             - 4vcpu
             - 8vcpu
             - 16vcpu
+            - 2vcpu-windows
+            - 4vcpu-windows
+            - 8vcpu-windows
+        system:
+          type: string
+          enum:
+            - linux
+            - windows
+        image:
+          type:
+            - string
+            - 'null'
+          description: Ubuntu version of the runner; null for Windows.
+          enum:
+            - ubuntu-24.04
+            - ubuntu-26.04
+            - null
         billingMode:
           type: string
           enum:
@@ -16221,6 +19694,11 @@ components:
           type:
             - string
             - 'null'
+        workflowVersion:
+          type:
+            - string
+            - 'null'
+          description: Git ref the workflow file was read from, such as `refs/heads/main`.
         jobName:
           type:
             - string
@@ -16254,6 +19732,12 @@ components:
         queuedAt:
           type: string
           format: date-time
+        runnerStartedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: When the runner for the job started.
         startedAt:
           type:
             - string
@@ -16279,6 +19763,8 @@ components:
         - id
         - status
         - size
+        - system
+        - image
         - billingMode
         - queuedAt
         - billedSeconds
@@ -16313,6 +19799,23 @@ components:
             - 4vcpu
             - 8vcpu
             - 16vcpu
+            - 2vcpu-windows
+            - 4vcpu-windows
+            - 8vcpu-windows
+        system:
+          type: string
+          enum:
+            - linux
+            - windows
+        image:
+          type:
+            - string
+            - 'null'
+          description: Ubuntu version of the runner; null for Windows.
+          enum:
+            - ubuntu-24.04
+            - ubuntu-26.04
+            - null
         repository:
           type: string
           description: owner/name.
@@ -16340,12 +19843,142 @@ components:
         - id
         - reason
         - size
+        - system
+        - image
         - repository
         - workflow
         - jobName
         - event
         - githubRunUrl
         - refusedAt
+    CiUsageTotals:
+      type: object
+      description: Totals of one group.
+      properties:
+        jobs:
+          type: integer
+        seconds:
+          type: integer
+          description: Time the jobs ran.
+        slotSeconds:
+          type: integer
+          description: Part of `seconds` covered by a flat slot.
+        amount:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyDecimal'
+            - type: 'null'
+        sharePermille:
+          type: integer
+          description: Share of the total in thousandths, of cost or, without cost, of time.
+      required:
+        - jobs
+        - seconds
+        - slotSeconds
+        - amount
+        - sharePermille
+    CiUsageDay:
+      allOf:
+        - $ref: '#/components/schemas/CiUsageTotals'
+        - type: object
+          properties:
+            key:
+              type: string
+          required:
+            - key
+    CiUsageRepository:
+      allOf:
+        - $ref: '#/components/schemas/CiUsageTotals'
+        - type: object
+          properties:
+            repository:
+              type:
+                - string
+                - 'null'
+          required:
+            - repository
+    CiUsageWorkflow:
+      allOf:
+        - $ref: '#/components/schemas/CiUsageTotals'
+        - type: object
+          properties:
+            repository:
+              type:
+                - string
+                - 'null'
+            workflow:
+              type:
+                - string
+                - 'null'
+          required:
+            - repository
+            - workflow
+    CiUsageSize:
+      allOf:
+        - $ref: '#/components/schemas/CiUsageTotals'
+        - type: object
+          properties:
+            size:
+              type: string
+            system:
+              type: string
+              enum:
+                - linux
+                - windows
+          required:
+            - size
+            - system
+    CiUsageReport:
+      type: object
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        amount:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyDecimal'
+            - type: 'null'
+        jobs:
+          type: integer
+        seconds:
+          type: integer
+        slotSeconds:
+          type: integer
+        averageStartSeconds:
+          type:
+            - integer
+            - 'null'
+          description: Average time from the runner being reserved to the job starting.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/CiUsageDay'
+        repositories:
+          type: array
+          items:
+            $ref: '#/components/schemas/CiUsageRepository'
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CiUsageWorkflow'
+        sizes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CiUsageSize'
+        longest:
+          type: array
+          items:
+            $ref: '#/components/schemas/CiJob'
+      required:
+        - currency
+        - amount
+        - jobs
+        - seconds
+        - slotSeconds
+        - averageStartSeconds
+        - days
+        - repositories
+        - workflows
+        - sizes
+        - longest
     CiSettings:
       type: object
       properties:
@@ -16706,6 +20339,12 @@ components:
             - string
             - 'null'
           format: date-time
+        suggestedCountry:
+          type:
+            - string
+            - 'null'
+          pattern: ^[A-Z]{2}$
+          description: Country guessed from the connection, to prefill a billing address. Only in the answer to `GET`; null when unknown.
       required:
         - suggested
         - locked
@@ -16804,12 +20443,14 @@ components:
                 - session_expired
                 - invalid_code
                 - code_expired
+                - passkey_refused
                 - forbidden
                 - insufficient_scope
                 - session_required
                 - step_up_required
                 - email_not_verified
                 - signup_closed
+                - second_step_required
                 - account_suspended
                 - account_frozen
                 - account_closed
@@ -17072,7 +20713,7 @@ components:
           description: Opaque identifier.
         reference:
           type: string
-          description: Short name to show to people, such as `20261221-4F6T7A` (billing date and the end of the id). It is also on the PDF. Invoices have no running number.
+          description: Invoice number, such as `K7M2Q-0001`. It is also on the PDF.
         kind:
           type: string
           enum:
@@ -17104,6 +20745,43 @@ components:
             - string
             - 'null'
           format: date-time
+        paidWith:
+          type: array
+          description: What the paid part came from. Empty while nothing is paid, and for an Enterprise invoice, which is paid with its own link.
+          items:
+            type: object
+            properties:
+              source:
+                type: string
+                enum:
+                  - balance
+                  - payment
+                description: '`balance` is money that was on the account; `payment` was taken for this invoice.'
+              amount:
+                $ref: '#/components/schemas/MoneyMinor'
+              payment:
+                anyOf:
+                  - $ref: '#/components/schemas/PaymentMeans'
+                  - type: 'null'
+              receipt:
+                description: The receipt of that payment.
+                type:
+                  - object
+                  - 'null'
+                properties:
+                  id:
+                    type: string
+                    description: Opaque identifier.
+                  number:
+                    type: string
+                required:
+                  - id
+                  - number
+            required:
+              - source
+              - amount
+              - payment
+              - receipt
         lines:
           type: array
           items:
@@ -17353,6 +21031,7 @@ components:
             - string
             - 'null'
           format: date-time
+          description: Last sign-in. Null when the member never signed in.
       required:
         - userId
         - email
@@ -17379,7 +21058,7 @@ components:
       description: |-
         Usage meter code. Open set: new meters are added as catalogue rows; accept unknown values.
         Known today: `SBX_VCPU_SECONDS`, `SBX_RAM_GIB_SECONDS`, `SBX_SNAPSHOT_GB_HOURS`, `CI_VCPU2_SECONDS`,
-        `CI_VCPU4_SECONDS`, `CI_VCPU8_SECONDS`, `CI_VCPU16_SECONDS`, `CI_CACHE_GB_HOURS`, `VM_SNAPSHOT_GB_HOURS`.
+        `CI_VCPU4_SECONDS`, `CI_VCPU8_SECONDS`, `CI_VCPU16_SECONDS`, `CI_WIN_VCPU2_SECONDS`, `CI_WIN_VCPU4_SECONDS`, `CI_WIN_VCPU8_SECONDS`, `CI_CACHE_GB_HOURS`, `VM_SNAPSHOT_GB_HOURS`.
       examples:
         - SBX_VCPU_SECONDS
     MoneyDecimal:
@@ -17490,6 +21169,30 @@ components:
             - string
             - 'null'
           description: Reported after payment, e.g. card, pix, upi, paypal, link.
+        brand:
+          type:
+            - string
+            - 'null'
+          description: Card brand, for example `visa`. Null when not known, for example when the charge failed.
+        last4:
+          type:
+            - string
+            - 'null'
+          description: Last four digits of the card.
+        receipt:
+          description: The first receipt of this payment. Null while no money has arrived.
+          type:
+            - object
+            - 'null'
+          properties:
+            id:
+              type: string
+              description: Opaque identifier.
+            number:
+              type: string
+          required:
+            - id
+            - number
         status:
           type: string
           enum:
@@ -17619,6 +21322,9 @@ components:
           enum:
             - ACTIVE
             - EXPIRED
+        expired:
+          type: boolean
+          description: The month on the card is over, so it cannot pay a top-up.
         createdAt:
           type: string
           format: date-time
@@ -17628,6 +21334,7 @@ components:
         - isDefault
         - automaticCharges
         - status
+        - expired
         - createdAt
     PaymentPage:
       type: object
@@ -18051,6 +21758,54 @@ components:
         - price
         - includedCredit
         - limits
+    SandboxSnapshot:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Opaque identifier.
+        ref:
+          type: string
+          description: Start sandboxes with this as `template`.
+        name:
+          type:
+            - string
+            - 'null'
+        tag:
+          type: string
+        sandboxId:
+          type: string
+          description: The sandbox it was saved from.
+        vcpu:
+          type: integer
+        memoryMib:
+          type: integer
+        diskMib:
+          type: integer
+        sizeBytes:
+          type:
+            - string
+            - 'null'
+          description: Stored size, billed at the rate of paused sandboxes.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: The snapshot is deleted at this time.
+      required:
+        - id
+        - ref
+        - name
+        - tag
+        - sandboxId
+        - vcpu
+        - memoryMib
+        - diskMib
+        - sizeBytes
+        - createdAt
+        - expiresAt
     SandboxTemplate:
       type: object
       properties:
@@ -18122,6 +21877,236 @@ components:
               description: Token for the in-sandbox agent. Shown once.
           required:
             - agentToken
+    PasskeyRequestOptions:
+      type: object
+      description: The JSON form of the browser's `PublicKeyCredentialRequestOptions`.
+      additionalProperties: true
+      properties:
+        challenge:
+          type: string
+        rpId:
+          type: string
+        timeout:
+          type: integer
+        userVerification:
+          type: string
+          enum:
+            - required
+        allowCredentials:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+                enum:
+                  - public-key
+            required:
+              - id
+              - type
+      required:
+        - challenge
+    PasskeyCreationOptions:
+      type: object
+      description: The JSON form of the browser's `PublicKeyCredentialCreationOptions`.
+      additionalProperties: true
+      properties:
+        challenge:
+          type: string
+        rp:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+          required:
+            - name
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            displayName:
+              type: string
+          required:
+            - id
+            - name
+            - displayName
+        pubKeyCredParams:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                  - public-key
+              alg:
+                type: integer
+            required:
+              - type
+              - alg
+      required:
+        - challenge
+        - rp
+        - user
+        - pubKeyCredParams
+    PasskeyAnswer:
+      type: object
+      description: The JSON form of the credential from `navigator.credentials.get`.
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+          enum:
+            - public-key
+        response:
+          type: object
+          additionalProperties: true
+          properties:
+            clientDataJSON:
+              type: string
+            authenticatorData:
+              type: string
+            signature:
+              type: string
+            userHandle:
+              type: string
+          required:
+            - clientDataJSON
+            - authenticatorData
+            - signature
+      required:
+        - id
+        - rawId
+        - type
+        - response
+    NewPasskeyAnswer:
+      type: object
+      description: The JSON form of the credential from `navigator.credentials.create`.
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+          enum:
+            - public-key
+        response:
+          type: object
+          additionalProperties: true
+          properties:
+            clientDataJSON:
+              type: string
+            attestationObject:
+              type: string
+            transports:
+              type: array
+              items:
+                type: string
+          required:
+            - clientDataJSON
+            - attestationObject
+      required:
+        - id
+        - rawId
+        - type
+        - response
+    Passkey:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Opaque identifier.
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - name
+        - createdAt
+        - lastUsedAt
+    AccountSecurity:
+      type: object
+      properties:
+        passkeysAllowed:
+          type: boolean
+          description: False when the organization requires single sign-on.
+        passkeys:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passkey'
+        twoStepSince:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Null while two-step sign-in is off.
+        authenticator:
+          type: boolean
+          description: An authenticator app is set up.
+        recoveryCodesLeft:
+          type: integer
+        offerPasskey:
+          type: boolean
+          description: The dashboard may offer a passkey once.
+      required:
+        - passkeysAllowed
+        - passkeys
+        - twoStepSince
+        - authenticator
+        - recoveryCodesLeft
+        - offerPasskey
+    OpenSession:
+      type: object
+      properties:
+        id:
+          type: string
+        current:
+          type: boolean
+          description: The session of this request.
+        browser:
+          type: string
+          description: Browser and system, such as `Chrome, Windows`. Empty when unknown.
+        country:
+          type:
+            - string
+            - 'null'
+          description: ISO 3166-1 alpha-2 code of the sign-in, from the network address.
+        signedInAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        lastActiveAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - current
+        - browser
+        - country
+        - signedInAt
+        - lastActiveAt
     Session:
       type: object
       properties:
@@ -18262,6 +22247,33 @@ components:
           type:
             - string
             - 'null'
+        resourceName:
+          type:
+            - string
+            - 'null'
+          description: Name of the server or the address this pays for. Null for everything else.
+        serverSize:
+          type:
+            - object
+            - 'null'
+          description: Size of the server this pays for. Null for everything else.
+          properties:
+            plan:
+              type:
+                - string
+                - 'null'
+              description: Plan name. Null for a custom size.
+            vcpu:
+              type: integer
+            ramMb:
+              type: integer
+            diskGb:
+              type: integer
+          required:
+            - plan
+            - vcpu
+            - ramMb
+            - diskGb
         quantity:
           type: integer
           minimum: 1
@@ -18395,11 +22407,12 @@ components:
               enum:
                 - embedded
                 - redirect
+                - saved_card
             clientSecret:
               type:
                 - string
                 - 'null'
-              description: For the embedded card checkout.
+              description: For the embedded card checkout, or for the bank's check of a saved card.
             url:
               type:
                 - string
@@ -18670,6 +22683,71 @@ components:
         - labels
         - price
         - createdAt
+    WindowsLicence:
+      type: object
+      properties:
+        state:
+          type: string
+          enum:
+            - evaluation
+            - evaluation_ended
+            - restart_needed
+            - licensed
+            - not_activated
+        edition:
+          type:
+            - string
+            - 'null'
+          enum:
+            - standard
+            - datacenter
+            - null
+          description: Null until the server was checked.
+        endsAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: End of the Windows trial.
+        estimated:
+          type: boolean
+          description: True when the end is counted from the day Windows was installed and not read from the server.
+        extensionsLeft:
+          type:
+            - integer
+            - 'null'
+          description: How often Windows can still extend its trial.
+        activationProblem:
+          type:
+            - string
+            - 'null'
+          enum:
+            - key_invalid
+            - key_blocked
+            - key_used_up
+            - volume_server
+            - wrong_edition
+            - other
+            - null
+        checkedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        keyEnteredAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - state
+        - edition
+        - endsAt
+        - estimated
+        - extensionsLeft
+        - activationProblem
+        - checkedAt
+        - keyEnteredAt
     VmAction:
       type: object
       properties:
@@ -18698,6 +22776,8 @@ components:
             - attach_network
             - detach_network
             - delete
+            - check_licence
+            - enter_licence
         status:
           type: string
           enum:
@@ -18992,16 +23072,24 @@ components:
           pattern: ^-?\d{1,18}$
           description: Integer number of bytes, as a string.
         accruedCost:
-          $ref: '#/components/schemas/MoneyDecimal'
+          deprecated: true
+          description: Always 0. Snapshots of servers are free.
+          allOf:
+            - $ref: '#/components/schemas/MoneyDecimal'
         createdAt:
           type: string
           format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: The snapshot is deleted after this time.
       required:
         - id
         - name
         - status
         - accruedCost
         - createdAt
+        - expiresAt
     LegalAcceptance:
       type: object
       properties:

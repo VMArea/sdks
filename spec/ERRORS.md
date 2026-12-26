@@ -1,7 +1,5 @@
 # VMArea API error codes
 
-Stage 0 contract, frozen 2026-12-21. Changes need a change request to the orchestrator.
-
 ## Envelope
 
 Native API (`api.vmarea.com/v1`):
@@ -26,6 +24,7 @@ Rules:
 | 400 | `invalid_request` | Schema or parameter validation failed. `details.field`, `details.reason`. | No |
 | 400 | `invalid_code` | Sign-in or step-up code is wrong. | After fixing |
 | 400 | `code_expired` | Sign-in or step-up code expired. | Request a new code |
+| 400 | `passkey_refused` | The passkey was not accepted: unknown, removed, too late, or not verified. The answer never says which. | Try again |
 | 401 | `unauthenticated` | Missing or invalid API key or session. | No |
 | 401 | `session_expired` | Dashboard session expired. | Sign in again |
 | 402 | `payment_required` | A purchase needs the customer to act (3DS, new card). `details.payment` holds the Payment. Nothing was created. | After paying |
@@ -39,8 +38,9 @@ Rules:
 | 403 | `forbidden` | The session's role does not allow this. | No |
 | 403 | `insufficient_scope` | The API key lacks a scope. `details.requiredScope`. | No |
 | 403 | `session_required` | Endpoint is dashboard-only; API keys are refused. | No |
-| 403 | `step_up_required` | Sensitive action needs a code confirmed in the last 15 minutes (email code; authenticator for staff). | After step-up |
+| 403 | `step_up_required` | Sensitive action needs a confirmation from the last 15 minutes (email code, passkey or authenticator code; authenticator for staff). | After step-up |
 | 403 | `email_not_verified` | The user's email is not verified. When a Google or GitHub sign-in needs the address confirmed, `details.reason` is `code_sent`, with `verificationId` and `email` for `POST /auth/oauth/verify-email`. | After verifying |
+| 403 | `second_step_required` | The first step of a sign-in is right and two-step sign-in is on. Finish with `POST /auth/second-step/verify` in the same browser, within 10 minutes. | After the second step |
 | 403 | `signup_closed` | No account exists for this address and new sign-ups are refused. `details.reason`: `invite_only`, `paused`, `daily_limit`, `team_limit` (invitations by organizations are used up for today), `has_account` (another spelling of this mailbox has an account) or `unverified`. `details.waitlist`: `available` (with `waitlistTicket` for `POST /auth/waitlist`), `joined` or `unavailable`. Also when a person with an account may not create an organization now: `invite_only` or `paused`. | After an invitation |
 | 403 | `account_suspended` | Account under abuse review or banned. | Contact support |
 | 403 | `account_frozen` | Billing freeze (dispute, fraud warning, admin) (`ACCOUNT_FROZEN`). | Contact support |
@@ -48,8 +48,8 @@ Rules:
 | 403 | `identity_check_required` | New paid resources wait for the identity check (`GET /identity-check`). Existing ones keep running. `details.requestPath` is the dashboard page. | After the check |
 | 403 | `trust_limit_reached` | New-account limits on top-up size, burn rate or concurrency (`TRUST_LIMIT`). | Later, or ask support |
 | 403 | `plan_required` | Feature needs Builder or Scale (custom templates, 16 vCPU sandboxes). | After upgrade |
-| 403 | `beta_terms_required` | CI beta terms not accepted. | After accepting |
-| 403 | `org_not_allowed` | This deployment starts compute only for selected organizations (staging). Returned by sandbox create, resume and connect, template builds, server create, start, rebuild, resize and restore, CI connect and slot increases. | No |
+| 403 | `beta_terms_required` | No longer returned. | No |
+| 403 | `org_not_allowed` | This deployment starts compute only for selected organizations. Returned by sandbox create, resume and connect, template builds, server create, start, rebuild, resize and restore, CI connect and slot increases. | No |
 | 403 | `ci_on_hold` | CI is on hold for this organization. | Contact support |
 | 404 | `not_found` | Resource does not exist or belongs to another organization. `details.resource`. | No |
 | 404 | `sandbox_not_found` | Sandbox id unknown to this organization. | No |
@@ -102,8 +102,6 @@ Rules:
 
 ## Mappings
 
-`billing.canStart` reasons (spec 00 §1.4): `ACCOUNT_CLOSED` → `account_closed`, `ACCOUNT_FROZEN` → `account_frozen`, `BILLING_SETUP_REQUIRED` → `billing_setup_required`, `INSUFFICIENT_BALANCE` → `insufficient_balance`, `SPEND_CAP_REACHED` → `spend_cap_reached`, `TRUST_LIMIT` → `trust_limit_reached`.
+`billing.canStart` reasons: `ACCOUNT_CLOSED` → `account_closed`, `ACCOUNT_FROZEN` → `account_frozen`, `BILLING_SETUP_REQUIRED` → `billing_setup_required`, `INSUFFICIENT_BALANCE` → `insufficient_balance`, `SPEND_CAP_REACHED` → `spend_cap_reached`, `TRUST_LIMIT` → `trust_limit_reached`.
 
-Spec 30 §4.1 upper-case codes are written in lower case here: `VM_BUSY` → `vm_busy`, `PLAN_UNAVAILABLE` → `plan_unavailable`, `LOCATION_FULL` → `location_full`, `PAYMENT_REQUIRED` → `payment_required`, `SERVICE_SUSPENDED` → `service_suspended`, `PROTECTED` → `protected`.
-
-`recordUsage` rejection codes (`ORG_UNKNOWN`, `UNIT_MISMATCH`, ...) are internal and never reach the public API.
+Upper-case codes are written in lower case here: `VM_BUSY` → `vm_busy`, `PLAN_UNAVAILABLE` → `plan_unavailable`, `LOCATION_FULL` → `location_full`, `PAYMENT_REQUIRED` → `payment_required`, `SERVICE_SUSPENDED` → `service_suspended`, `PROTECTED` → `protected`.

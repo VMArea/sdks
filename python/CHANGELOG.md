@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Types match the current API description. It now covers passkeys, two-step sign-in, sign-in sessions, organization webhooks and activity, sandbox snapshots and terminals, the CI usage report and Windows licences. The client has no new methods for these.
+- Internal work notes are removed from the API descriptions in the types.
+- Package pages link to the SDK documentation.
+
 ## 0.2.0
 
 Orders by personal accounts, for the new API version.
