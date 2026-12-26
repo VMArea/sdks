@@ -98,7 +98,9 @@ class BuildLogs(TypedDict):
 class _CiJobRequired(TypedDict):
     id: str
     status: Literal['queued', 'booting', 'running', 'succeeded', 'failed', 'canceled', 'killed']
-    size: Literal['2vcpu', '4vcpu', '8vcpu', '16vcpu']
+    size: Literal['2vcpu', '4vcpu', '8vcpu', '16vcpu', '2vcpu-windows', '4vcpu-windows', '8vcpu-windows']
+    system: Literal['linux', 'windows']
+    image: Optional[Literal['ubuntu-24.04', 'ubuntu-26.04']]
     billingMode: Literal['payg', 'slot']
     queuedAt: str
     billedSeconds: int
@@ -107,10 +109,12 @@ class _CiJobRequired(TypedDict):
 class CiJob(_CiJobRequired, total=False):
     repository: Optional[str]
     workflow: Optional[str]
+    workflowVersion: Optional[str]
     jobName: Optional[str]
     event: Optional[str]
     githubRunUrl: Optional[str]
     endReason: Optional[Literal['completed', 'boot_failed', 'idle_timeout', 'hard_timeout', 'balance_depleted', 'spend_cap', 'abuse', 'admin', 'uninstalled', 'host_failure', 'public_repository']]
+    runnerStartedAt: Optional[str]
     startedAt: Optional[str]
     endedAt: Optional[str]
     cost: Union[MoneyDecimal, Any]
@@ -227,6 +231,11 @@ class Organization(_OrganizationRequired, total=False):
     currency: Union[Currency, Any]
 
 
+class PaymentReceipt(TypedDict):
+    id: str
+    number: str
+
+
 class PaymentPresentment(TypedDict):
     currency: str
     amountMinor: str
@@ -245,6 +254,9 @@ class _PaymentRequired(TypedDict):
 
 class Payment(_PaymentRequired, total=False):
     paymentMethodType: Optional[str]
+    brand: Optional[str]
+    last4: Optional[str]
+    receipt: Optional[PaymentReceipt]
     presentment: Optional[PaymentPresentment]
     invoiceId: Optional[str]
     failureCode: Optional[str]
@@ -322,10 +334,24 @@ class SandboxLimitsUsage(TypedDict):
     customTemplates: int
 
 
-class SandboxLimits(TypedDict):
+class _SandboxLimitsSizesItemRequired(TypedDict):
+    vcpu: int
+    memoryMib: int
+    default: bool
+
+
+class SandboxLimitsSizesItem(_SandboxLimitsSizesItemRequired, total=False):
+    hourlyRate: MoneyDecimal
+
+
+class _SandboxLimitsRequired(TypedDict):
     plan: Literal['trial', 'payg', 'builder', 'scale']
     limits: SandboxLimitsLimits
     usage: SandboxLimitsUsage
+
+
+class SandboxLimits(_SandboxLimitsRequired, total=False):
+    sizes: List[SandboxLimitsSizesItem]
 
 
 class SandboxPage(TypedDict):
@@ -416,6 +442,13 @@ class SpendCapList(TypedDict):
     data: List[SpendCap]
 
 
+class SubscriptionServerSize(TypedDict):
+    plan: Optional[str]
+    vcpu: int
+    ramMb: int
+    diskGb: int
+
+
 class SubscriptionAddOnsItem(TypedDict):
     code: str
     quantity: int
@@ -447,6 +480,8 @@ class _SubscriptionRequired(TypedDict):
 
 class Subscription(_SubscriptionRequired, total=False):
     resourceRef: Optional[str]
+    resourceName: Optional[str]
+    serverSize: Optional[SubscriptionServerSize]
     nextRenewalAt: Optional[str]
     cancelUntil: Optional[str]
     pendingChange: Optional[SubscriptionPendingChange]
@@ -562,7 +597,7 @@ class VmActionError(TypedDict):
 class _VmActionRequired(TypedDict):
     id: str
     vmId: str
-    type: Literal['create', 'start', 'stop', 'restart', 'rebuild', 'resize', 'reset_password', 'backup', 'restore', 'snapshot', 'rollback', 'mount_iso', 'unmount_iso', 'attach_network', 'detach_network', 'delete']
+    type: Literal['create', 'start', 'stop', 'restart', 'rebuild', 'resize', 'reset_password', 'backup', 'restore', 'snapshot', 'rollback', 'mount_iso', 'unmount_iso', 'attach_network', 'detach_network', 'delete', 'check_licence', 'enter_licence']
     status: Literal['queued', 'running', 'succeeded', 'failed']
     createdAt: str
 

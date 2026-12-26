@@ -7,7 +7,7 @@ const client = (respond?: Responder) => {
   const rec = recorder(respond ?? (() => json(202, {})));
   return { rec, vmarea: new VMArea({ apiKey: "k", fetch: rec.fetch }) };
 };
-const order = { name: "n", planCode: "p", location: "fra", imageId: "i" };
+const order = { name: "n", planCode: "p", location: "de-germany", imageId: "i" };
 const startNow = { wordingVersion: "start-now-2027-01" };
 
 describe("startNow", () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts the control-plane browser stack (real API, database, queues and billing; stub sandbox engine, cards and nodes) on ports of its own,
 # creates two organizations with API keys, runs a command with VMAREA_STACK_ENV set, then stops the stack.
-# Ports default to 4810-4813; override with BROWSER_API_PORT and BROWSER_OUTSIDE_PORT (and the console and admin ports) if another lane uses them.
+# Ports default to 4810-4813; override with BROWSER_API_PORT and BROWSER_OUTSIDE_PORT (and the console and admin ports) if something else uses them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cp="${CONTROL_PLANE_DIR:-$here/../../control-plane}"

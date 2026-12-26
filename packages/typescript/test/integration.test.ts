@@ -219,8 +219,8 @@ describe.skipIf(!available)("real API", () => {
       expect(plans.length).toBeGreaterThan(0);
       const images = await org.vms.images();
       const locations = await org.vms.locations();
-      expect(locations.map((l) => l.code)).toContain("fra");
-      const accepted = await org.vms.create({ name: "web-1", planCode: plans[0]!.code, location: "fra", imageId: images[0]!.id, password: "correct-horse-battery-1" });
+      expect(locations.map((l) => l.code)).toContain("de-germany");
+      const accepted = await org.vms.create({ name: "web-1", planCode: plans[0]!.code, location: "de-germany", imageId: images[0]!.id, password: "correct-horse-battery-1" });
       expect(accepted.vm.name).toBe("web-1");
       const vm = await org.vms.get(accepted.vm.id);
       expect(["PROVISIONING", "RUNNING", "STOPPED"]).toContain(vm.status);
@@ -244,7 +244,7 @@ describe.skipIf(!available)("real API", () => {
       const org = client((await newOrg(env)).apiKey);
       const before = BigInt((await org.billing.account()).available.amountMinor);
       const plan = (await org.vms.plans())[0]!;
-      await org.vms.create({ name: "bill-1", planCode: plan.code, location: "fra", imageId: (await org.vms.images())[0]!.id, password: "correct-horse-battery-1" });
+      await org.vms.create({ name: "bill-1", planCode: plan.code, location: "de-germany", imageId: (await org.vms.images())[0]!.id, password: "correct-horse-battery-1" });
       expect(BigInt((await org.billing.account()).available.amountMinor)).toBeLessThan(before);
     });
   });

@@ -95,8 +95,8 @@ def test_validation_templates_billing_vms(make_client: Any) -> None:
     assert acct["available"]["amountMinor"] == "100000" and c.billing.status()["state"] == "OK"
     assert c.billing.usage()["currency"] == "USD"
     plans, images = c.vms.plans(), c.vms.images()
-    assert "fra" in [loc["code"] for loc in c.vms.locations()]
-    accepted = c.vms.create(name="py-1", plan_code=plans[0]["code"], location="fra", image_id=images[0]["id"], password="correct-horse-battery-1")
+    assert "de-germany" in [loc["code"] for loc in c.vms.locations()]
+    accepted = c.vms.create(name="py-1", plan_code=plans[0]["code"], location="de-germany", image_id=images[0]["id"], password="correct-horse-battery-1")
     vm_id = accepted["vm"]["id"]
     assert vm_id in [v["id"] for v in c.vms.iter()]
     c.vms.stop(vm_id)

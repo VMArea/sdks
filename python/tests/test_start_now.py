@@ -9,7 +9,7 @@ import pytest
 from vmarea import ConsentRequiredError, StartNow, ValidationError, VMArea
 
 VERSION = "start-now-2027-01"
-ORDER = {"name": "n", "plan_code": "p", "location": "fra", "image_id": "i"}
+ORDER = {"name": "n", "plan_code": "p", "location": "de-germany", "image_id": "i"}
 
 
 def client(response: httpx.Response, seen: list[httpx.Request]) -> VMArea:

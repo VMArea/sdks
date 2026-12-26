@@ -165,6 +165,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a sign-in with a passkey
+         * @description Options for `navigator.credentials.get`. The challenge works once, for 5 minutes, and only in this browser. The answer is the same for everybody.
+         */
+        post: operations["startPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkey/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with a passkey
+         * @description Complete by itself: no second step follows. Every passkey that is not accepted answers 400 `passkey_refused`, for whatever reason. 403 when the account is suspended or its organization requires single sign-on.
+         */
+        post: operations["verifyPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/second-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the ways to finish the second step
+         * @description For a sign-in that answered 403 `second_step_required`. It waits for 10 minutes in the browser that started it, in an HttpOnly cookie, and is not a session. Later, 400 `invalid_request` with `details.reason` `unknown_second_step`.
+         */
+        get: operations["getSecondStep"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/second-step/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the second step with a passkey
+         * @description Options for `navigator.credentials.get`, limited to the passkeys of this person.
+         */
+        post: operations["startSecondStepPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/second-step/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the second step
+         * @description Send exactly one of `passkey`, `authenticatorCode` and `recoveryCode`. Errors: 400 `invalid_code`, `passkey_refused`, or `invalid_request` with `details.reason` `unknown_second_step`.
+         */
+        post: operations["verifySecondStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/session": {
         parameters: {
             query?: never;
@@ -240,11 +340,33 @@ export interface paths {
         put?: never;
         /**
          * Email a code to confirm a sensitive action
-         * @description Money actions and account closure need a step-up verified within the last 15 minutes (403 `step_up_required`).
+         * @description Money actions and account closure need a step-up verified within the last 15 minutes (403 `step_up_required`). With two-step sign-in on, an emailed code is not enough: 409 `invalid_state` with `details.reason` `two_step_on`.
          *
          *     **Auth:** dashboard session only.
          */
         post: operations["startStepUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/step-up/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a confirmation with a passkey
+         * @description Options for `navigator.credentials.get`, limited to the passkeys of this person.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["startStepUpPasskey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -261,8 +383,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm a sensitive action with the emailed code
-         * @description **Auth:** dashboard session only.
+         * Confirm a sensitive action
+         * @description Send exactly one of `code`, `passkey`, `authenticatorCode` and `recoveryCode`. With two-step sign-in on, `code` is refused with 409 `invalid_state`.
+         *
+         *     **Auth:** dashboard session only.
          */
         post: operations["verifyStepUp"];
         delete?: never;
@@ -546,6 +670,30 @@ export interface paths {
          *     **Roles:** `owner`, `admin`, `billing`.
          */
         get: operations["listBillingDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/documents/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download all documents of a period
+         * @description One ZIP file with the PDFs of every invoice, receipt, statement and credit note dated in the period, at most 200. Errors: 404 when there are none, 422 with reason `too_many_documents` when there are more.
+         *
+         *     **Auth:** session, or API key with scope `billing:read`.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`.
+         */
+        get: operations["downloadBillingDocumentArchive"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1205,6 +1353,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/subscriptions/{subscriptionId}/leaving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say why you are leaving
+         * @description Optional answer after cancelling. The last answer counts. Errors: 409 `invalid_state` when the subscription is not cancelled.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`.
+         */
+        post: operations["saveLeavingReason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/subscriptions/{subscriptionId}/cancellation": {
         parameters: {
             query?: never;
@@ -1278,7 +1450,7 @@ export interface paths {
         put?: never;
         /**
          * Add funds
-         * @description Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `consent_required` (the consent wording has changed), 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`.
+         * @description Card covers cards, Apple Pay, Google Pay, Link, PayPal, Pix and UPI; the buyer may be charged in local currency, and the credited amount is always `amountMinor` in the ledger currency. Crypto returns a hosted `url`. Replaying the same Idempotency-Key returns the same checkout. With `paymentMethodId` a saved card is charged at once, while the customer is present: `payment.status` is the result, and REQUIRES_ACTION means that the bank asks for a check in the browser with `checkout.clientSecret`. A declined card answers 201 with a FAILED payment. Minimum 5 (card) / 10 (crypto) units; maximums by trust tier (`/billing/topups/limits`). Errors: 422 `amount_out_of_range`, 402 `billing_setup_required`, 403 `account_frozen`, 403 `trust_limit_reached`, 404 `not_found` (saved card), 422 `payment_method_not_usable` (expired card), 429 `rate_limited` (`details.reason`: `card_setup_locked` after repeated declined cards, `card_setup_limit`, `cards_paused` for new customers while many cards are declined), 409 `payment_pending` (another saved-card top-up is open; `details.paymentId`).
          *
          *     **Auth:** dashboard session only.
          *
@@ -1323,6 +1495,8 @@ export interface paths {
         /**
          * Get trial credit status
          * @description Trial credit (5 units, 30 days) is granted after card verification and pays sandboxes and CI only.
+         *
+         *     `not_eligible`: the next card does not bring the credit. Prepaid cards never do.
          *
          *     **Auth:** session, or API key with scope `billing:read`.
          */
@@ -1444,7 +1618,7 @@ export interface paths {
          * Start connecting a GitHub organization
          * @description Returns the GitHub address to open in the browser. Without `install` it is a sign-in: GitHub then tells which organizations have the app already, and the dashboard asks which one to connect (`GET /ci/github/choices`). When none has it, the browser goes on to the install page. The address works once, in the same browser session, for 15 minutes.
          *
-         *     Needs a verified card and accepted beta terms (403 `card_verification_required`, `beta_terms_required`). Errors: 409 `github_already_connected`.
+         *     Needs a verified card (403 `card_verification_required`). Errors: 409 `github_already_connected`.
          *
          *     **Auth:** dashboard session only.
          *
@@ -1564,7 +1738,7 @@ export interface paths {
         };
         /**
          * List CI jobs
-         * @description Running jobs first. `cost` is null for roles without billing access.
+         * @description Newest first, running jobs ahead of the rest; with `sort=oldest`, strictly by the time queued. `cost` is null for roles without billing access.
          *
          *     **Auth:** session, or API key with scope `ci:read`.
          *
@@ -1626,6 +1800,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ci/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repositories with CI jobs
+         * @description Repositories that had a job in the last 90 days, at most 500.
+         *
+         *     **Auth:** session, or API key with scope `ci:read`.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+         */
+        get: operations["listCiRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ci/settings": {
         parameters: {
             query?: never;
@@ -1646,7 +1844,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change CI settings or accept beta terms
+         * Change CI settings
          * @description **Auth:** session, or API key with scope `ci:write`.
          *
          *     **Roles:** `owner`, `admin`.
@@ -1720,6 +1918,32 @@ export interface paths {
          *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
          */
         get: operations["getCiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ci/usage/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the CI usage report
+         * @description Jobs that started in the period (at most 62 days), by day, repository, workflow and size, with the longest
+         *     jobs. Amounts and `cost` are null for roles without billing access; shares are then of time.
+         *     `format=csv` returns one line per day, repository, workflow and size.
+         *
+         *     **Auth:** session, or API key with scope `ci:read`.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+         */
+        get: operations["getCiUsageReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2130,6 +2354,328 @@ export interface paths {
         patch: operations["updateMe"];
         trace?: never;
     };
+    "/me/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List invitations sent to you
+         * @description Open invitations to the verified email address of the signed-in person. **Auth:** dashboard session only.
+         */
+        get: operations["listMyInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/invitations/{invitationId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation sent to you
+         * @description Joins the organization and makes it the active one. **Auth:** dashboard session only.
+         */
+        post: operations["acceptMyInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/invitations/{invitationId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an invitation sent to you
+         * @description Closes the invitation. The organization can send a new one. **Auth:** dashboard session only.
+         */
+        post: operations["declineMyInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set up an authenticator app
+         * @description Answers a new secret. Nothing changes until `POST /me/authenticator/confirm`, within 10 minutes. Needs a recent step-up (403 `step_up_required`).
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["startAuthenticator"];
+        /**
+         * Remove the authenticator app
+         * @description Refused when it is the last second step (409 `invalid_state`, `details.reason` `last_factor`). Needs a recent step-up.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        delete: operations["removeAuthenticator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the authenticator app
+         * @description The first code from the app. Turns two-step sign-in on when it was off, signs out every other session and answers the recovery codes, this one time. Otherwise `recoveryCodes` is null. Needs a recent step-up.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["confirmAuthenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a passkey
+         * @description The answer of `navigator.credentials.create` to `POST /me/passkeys/options`. Without a name it is called after the browser. Needs the same proof as the options.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["addPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/passkeys/offered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Note that the offer to add a passkey was shown
+         * @description The offer is made once per person.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["markPasskeyOffered"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/passkeys/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start adding a passkey
+         * @description Options for `navigator.credentials.create`. Needs a recent step-up (403 `step_up_required`), or a sign-in in the last 15 minutes with an email code, a passkey or a second step. 403 `forbidden` with `details.reason` `sso_required` when the organization requires single sign-on.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["startAddPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a passkey
+         * @description Signs out every other session. Refused when it is the last second step (409 `invalid_state`, `details.reason` `last_factor`). Needs a recent step-up.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        delete: operations["removePasskey"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a passkey
+         * @description **Auth:** dashboard session only.
+         */
+        patch: operations["renamePasskey"];
+        trace?: never;
+    };
+    "/me/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get new recovery codes
+         * @description Ten new codes, shown this one time. The old ones stop working. Needs a recent step-up.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["renewRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get my sign-in security
+         * @description **Auth:** dashboard session only.
+         */
+        get: operations["getMySecurity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List where I am signed in
+         * @description Last used first.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        get: operations["listMySessions"];
+        put?: never;
+        post?: never;
+        /**
+         * Sign out everywhere else
+         * @description Ends every session but this one, and no browser is trusted any more.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        delete: operations["endOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out one place
+         * @description That browser is not trusted any more.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        delete: operations["endSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn on two-step sign-in with a passkey
+         * @description For a person who has a passkey (else 409 `invalid_state`, `details.reason` `last_factor`). Signs out every other session and answers the recovery codes, this one time. Needs a recent step-up.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        post: operations["turnOnTwoStep"];
+        /**
+         * Turn off two-step sign-in
+         * @description Removes the authenticator app and the recovery codes. Passkeys stay. Needs a recent step-up.
+         *
+         *     **Auth:** dashboard session only.
+         */
+        delete: operations["turnOffTwoStep"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/networks": {
         parameters: {
             query?: never;
@@ -2247,7 +2793,7 @@ export interface paths {
          *
          *     **Auth:** dashboard session only.
          *
-         *     **Roles:** any member.
+         *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
          */
         get: operations["getOnboarding"];
         put?: never;
@@ -2292,6 +2838,54 @@ export interface paths {
          *     **Roles:** `owner`, `admin`.
          */
         patch: operations["updateOrg"];
+        trace?: never;
+    };
+    "/org/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List activity
+         * @description What people, API keys and VMArea support did in the organization, newest first. Entries are kept for 13 months. Work done by VMArea support shows no person and no IP address.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/activity/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export activity as CSV
+         * @description The newest 10,000 entries that match.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["exportActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/org/api-keys": {
@@ -2418,6 +3012,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/org/invitations/{invitationId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an invitation again
+         * @description Emails a new link that works for 7 days; the earlier link stops working. An expired invitation can be sent again too. One email per invitation each 10 minutes: sooner is 429 `rate_limited` with `details.reason` `invitation_sent_recently` and `details.retryAfterSeconds`. The daily invitation limits count it as well. Errors: 409 `invalid_state` when it was accepted or revoked.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["resendInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/org/members": {
         parameters: {
             query?: never;
@@ -2536,6 +3154,250 @@ export interface paths {
          *     **Auth:** dashboard session only.
          */
         post: operations["createOrg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List snapshots
+         * @description Newest first.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:read`.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+         */
+        get: operations["listSandboxSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-snapshots/{snapshotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a snapshot
+         * @description One snapshot.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:read`.
+         *
+         *     **Roles:** `owner`, `admin`, `billing`, `developer`, `viewer`.
+         */
+        get: operations["getSandboxSnapshot"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a snapshot
+         * @description Deletes the snapshot with all its tags. Sandboxes started from it keep running.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:write`.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        delete: operations["deleteSandboxSnapshot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List webhooks
+         * @description **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["listWebhooks"];
+        put?: never;
+        /**
+         * Add a webhook
+         * @description The address must be public and use HTTPS on the standard port. The signing secret is returned once. An organization can have 5 webhooks.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/webhooks/{webhookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a webhook
+         * @description **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["getWebhook"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a webhook
+         * @description Its deliveries are removed too.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a webhook
+         * @description `enabled: true` turns a webhook on again after it was switched off. Events of the time it was off are not sent later.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        patch: operations["updateWebhook"];
+        trace?: never;
+    };
+    "/org/webhooks/{webhookId}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the signing secret
+         * @description The new secret is returned once. For 24 hours every event is signed with both secrets.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["rotateWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/webhooks/{webhookId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test event
+         * @description Sends one `webhook.test` event, without retries. Read the delivery for the result.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/webhooks/{webhookId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List deliveries
+         * @description Newest first. Kept for 14 days.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/webhooks/{webhookId}/deliveries/{deliveryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a delivery
+         * @description With the body that was sent.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        get: operations["getWebhookDelivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/webhooks/{webhookId}/deliveries/{deliveryId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an event again
+         * @description The same event with the same id.
+         *
+         *     **Auth:** dashboard session only.
+         *
+         *     **Roles:** `owner`, `admin`.
+         */
+        post: operations["resendWebhookDelivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2868,6 +3730,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/{sandboxId}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a snapshot of a running sandbox
+         * @description Saves files and memory. The sandbox stops for a moment and runs on. Start sandboxes from it with `template` set to its `ref`. A name in use moves to the new snapshot. Everything in memory is copied, secrets included. Errors: 409 `invalid_state` when the sandbox is not running, 422 `quota_exceeded`, 501 `not_available`.
+         *
+         *     **Auth:** session, or API key with scope `sandboxes:write`.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["createSandboxSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sandboxes/{sandboxId}/pause": {
         parameters: {
             query?: never;
@@ -2983,6 +3869,102 @@ export interface paths {
          */
         post: operations["createSandboxSession"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{sandboxId}/terminals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the dashboard terminal
+         * @description Starts a shell, or joins the running one with `pid`. The answer stays open and carries the output.
+         *
+         *     **Auth:** session only. API keys use a terminal through an SDK.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["openSandboxTerminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{sandboxId}/terminals/{pid}/input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Type into the terminal
+         * @description Sends keystrokes, base64 encoded, to the shell.
+         *
+         *     **Auth:** session only. API keys use a terminal through an SDK.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["sendSandboxTerminalInput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{sandboxId}/terminals/{pid}/resize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resize the terminal
+         * @description Tells the shell the new window size.
+         *
+         *     **Auth:** session only. API keys use a terminal through an SDK.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["resizeSandboxTerminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{sandboxId}/terminals/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Close the terminal
+         * @description Ends the shell.
+         *
+         *     **Auth:** session only. API keys use a terminal through an SDK.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        delete: operations["closeSandboxTerminal"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3263,7 +4245,7 @@ export interface paths {
         put?: never;
         /**
          * Reinstall a server
-         * @description Erases the disk. IP addresses and firewalls are kept. Errors: 422 `confirmation_required`.
+         * @description Erases the disk and all snapshots of the server. Backups, IP addresses and firewalls are kept. Errors: 422 `confirmation_required`.
          *
          *     **Auth:** session, or API key with scope `vms:write`.
          *
@@ -3483,7 +4465,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a backup in place
-         * @description Overwrites the server's disk with the backup.
+         * @description Overwrites the server's disk with the backup and erases all snapshots of the server.
          *
          *     **Auth:** session, or API key with scope `backups:write`.
          *
@@ -3683,7 +4665,7 @@ export interface paths {
         put?: never;
         /**
          * Take a snapshot
-         * @description Errors: 429 `quota_exceeded`, 409 `vm_busy`.
+         * @description One free snapshot per server. It is deleted 7 days after it was taken (`expiresAt`). It is on the same machine as the server, so it is not a backup: a rebuild, a restore from a backup and deleting the server erase it. Errors: 429 `quota_exceeded` when the server already has a snapshot, 409 `vm_busy`.
          *
          *     **Auth:** session, or API key with scope `vms:write`.
          *
@@ -3740,6 +4722,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vms/{vmId}/windows-licence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Windows licence of a server
+         * @description The end of the Windows trial is an estimate until you check the server once. Errors: 400 `invalid_request` for a Linux server.
+         *
+         *     **Auth:** session, or API key with scope `vms:read`.
+         *
+         *     **Roles:** any member.
+         */
+        get: operations["getVmWindowsLicence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vms/{vmId}/windows-licence/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the Windows licence from the server
+         * @description Asks Windows on the running server and stores the answer. Errors: 409 `invalid_state` when the server is off, 409 `vm_busy`. The action fails with `guest_silent` when Windows does not answer.
+         *
+         *     **Auth:** session, or API key with scope `vms:write`.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["checkVmWindowsLicence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vms/{vmId}/windows-licence/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter a Windows licence key
+         * @description Hands your key to Windows on the running server and accepts the Microsoft licence terms for you. The key is never stored, and an `Idempotency-Key` header is ignored. The server is not restarted: restart it yourself when `state` is `restart_needed`. Errors: 409 `invalid_state` when the server is off, 409 `conflict` when Windows does not answer, 409 `vm_busy`. The action can fail with `licence_key_invalid`, `licence_key_blocked`, `licence_key_used_up`, `licence_volume_server`, `licence_wrong_edition`, `licence_domain_controller`, `licence_not_activated`, `licence_failed` or `licence_unknown`.
+         *
+         *     **Auth:** session, or API key with scope `vms:write`.
+         *
+         *     **Roles:** `owner`, `admin`, `developer`.
+         */
+        post: operations["enterVmWindowsLicenceKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account/legal": {
         parameters: {
             query?: never;
@@ -3749,7 +4803,7 @@ export interface paths {
         };
         /**
          * Current legal documents and my acceptances
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Lists the current Terms, Privacy and other documents, the version this user accepted and whether a new version must be accepted before it takes effect.
+         * @description Lists the current Terms, Privacy and other documents, the version this user accepted and whether a new version must be accepted before it takes effect.
          */
         get: operations["getLegalStatus"];
         put?: never;
@@ -3771,7 +4825,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a legal document version
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Records acceptance with IP, user agent and country. Accepting a version that is not current returns 409 `legal_version_not_current`.
+         * @description Records acceptance with IP, user agent and country. Accepting a version that is not current returns 409 `legal_version_not_current`.
          */
         post: operations["acceptLegalDocument"];
         delete?: never;
@@ -3811,12 +4865,12 @@ export interface paths {
         };
         /**
          * Get marketing and analytics consent
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Consent is off until the user opts in.
+         * @description Consent is off until the user opts in.
          */
         get: operations["getConsents"];
         /**
          * Change marketing and analytics consent
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Each change appends a consent record. Withdrawing marketing consent also adds a marketing-scope email suppression.
+         * @description Each change appends a consent record. Withdrawing marketing consent also adds a marketing-scope email suppression.
          */
         put: operations["putConsents"];
         post?: never;
@@ -3837,7 +4891,7 @@ export interface paths {
         put?: never;
         /**
          * One-click unsubscribe from marketing email
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Auth:** none. Target of the List-Unsubscribe-Post header and the email footer link. The token is a signed, single-purpose value from the email. Always answers 204 so it cannot be used to test addresses.
+         * @description **Auth:** none. Target of the List-Unsubscribe-Post header and the email footer link. The token is a signed, single-purpose value from the email. Always answers 204 so it cannot be used to test addresses.
          */
         post: operations["unsubscribe"];
         delete?: never;
@@ -3855,13 +4909,13 @@ export interface paths {
         };
         /**
          * List cancellation (withdrawal) requests
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Consumers can cancel within 14 days of a top-up unless they gave up that right at checkout (409 `conflict`, reason `withdrawal_waived`). Business accounts get 403 `withdrawal_not_available`.
+         * @description **Roles:** `owner`, `admin`, `billing`. Consumers can cancel within 14 days of a top-up unless they gave up that right at checkout (409 `conflict`, reason `withdrawal_waived`). Business accounts get 403 `withdrawal_not_available`.
          */
         get: operations["listWithdrawals"];
         put?: never;
         /**
          * Cancel a contract or top-up (withdrawal button)
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff. For top-ups only: a plan, CI slot or Cloud VM is cancelled with `POST /billing/subscriptions/{subscriptionId}/cancellation`, which refunds the price paid less the part used.
+         * @description **Roles:** `owner`, `admin`, `billing`. Records the request, sends the acknowledgement email at once and queues the refund of unspent balance less consumed use. Outside the window it is still recorded and answered by staff. For top-ups only: a plan, CI slot or Cloud VM is cancelled with `POST /billing/subscriptions/{subscriptionId}/cancellation`, which refunds the price paid less the part used.
          */
         post: operations["createWithdrawal"];
         delete?: never;
@@ -3879,13 +4933,13 @@ export interface paths {
         };
         /**
          * List my data requests
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Export, erasure and other data-protection requests for the signed-in user.
+         * @description Export, erasure and other data-protection requests for the signed-in user.
          */
         get: operations["listDataRequests"];
         put?: never;
         /**
          * Request a data export or erasure
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). Answered within one month. Erasure of an org owner with an open balance or invoices is held until closure (D-263). Repeat requests while one is open return 409 `data_request_open`.
+         * @description Answered within one month. Erasure of an org owner with an open balance or invoices is held until closure. Repeat requests while one is open return 409 `data_request_open`.
          */
         post: operations["createDataRequest"];
         delete?: never;
@@ -3903,7 +4957,7 @@ export interface paths {
         };
         /**
          * Get the organization plan tier and Enterprise terms
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`, `billing`. Standard organizations get `planTier: STANDARD` and nulls.
+         * @description **Roles:** `owner`, `admin`, `billing`. Standard organizations get `planTier: STANDARD` and nulls.
          */
         get: operations["getEnterprisePlan"];
         put?: never;
@@ -3923,7 +4977,7 @@ export interface paths {
         };
         /**
          * List SSO connections
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`. Enterprise only (403 `enterprise_required`).
+         * @description **Roles:** `owner`, `admin`. Enterprise only (403 `enterprise_required`).
          */
         get: operations["listSsoConnections"];
         put?: never;
@@ -3945,7 +4999,7 @@ export interface paths {
         put?: never;
         /**
          * Get a link to the SSO or directory setup portal
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`, `admin`. Returns a short-lived link to the hosted setup portal. `directorySync` needs the SCIM add-on.
+         * @description **Roles:** `owner`, `admin`. Returns a short-lived link to the hosted setup portal. `directorySync` needs the SCIM add-on.
          */
         post: operations["createSsoSetupLink"];
         delete?: never;
@@ -3969,7 +5023,7 @@ export interface paths {
         head?: never;
         /**
          * Enforce or relax SSO for the verified domains
-         * @description **Contract:** lanes 2026-12-22 (LANES-2026-12-22.md). **Roles:** `owner`. With `enforced: true`, members on the domains can only sign in through SSO. The caller must be able to sign in through SSO first (409 `sso_not_verified`).
+         * @description **Roles:** `owner`. With `enforced: true`, members on the domains can only sign in through SSO. The caller must be able to sign in through SSO first (409 `sso_not_verified`).
          */
         patch: operations["updateSsoConnection"];
         trace?: never;
@@ -4297,6 +5351,112 @@ export interface components {
             /** @description Full key `vma_live_<32 base62>`. Shown once. */
             secret: string;
         };
+        /** @enum {string} */
+        ActivityArea: "access" | "keys" | "servers" | "sandboxes" | "ci" | "account";
+        ActivityEntry: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            area: components["schemas"]["ActivityArea"];
+            /** @description Machine name of the action. */
+            action: string;
+            /** @description The action in plain words. */
+            summary: string;
+            actor: {
+                /** @enum {string} */
+                type: "member" | "api_key" | "support";
+                id: string | null;
+                name: string | null;
+                email: string | null;
+            };
+            target: {
+                type: string | null;
+                id: string | null;
+                name: string;
+            } | null;
+            ip: string | null;
+        };
+        ActivityPage: {
+            data: components["schemas"]["ActivityEntry"][];
+            /** @description Cursor for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        /** @enum {string} */
+        WebhookEvent: "sandbox.created" | "sandbox.paused" | "sandbox.resumed" | "sandbox.ended" | "server.started" | "server.stopped" | "server.action_failed" | "ci.job.finished" | "balance.low";
+        Webhook: {
+            id: string;
+            url: string;
+            description: string | null;
+            events: components["schemas"]["WebhookEvent"][];
+            /**
+             * @description `failing`: nothing was accepted since the first failure.
+             * @enum {string}
+             */
+            status: "on" | "failing" | "off";
+            offReason: ("customer" | "failing") | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastSuccessAt: string | null;
+            /**
+             * Format: date-time
+             * @description Until then events are also signed with the secret before the present one.
+             */
+            previousSecretUntil: string | null;
+        };
+        WebhookWithSecret: components["schemas"]["Webhook"] & {
+            /** @description Signing secret, `whsec_` and base64. Shown once. */
+            secret: string;
+        };
+        WebhookList: {
+            data: components["schemas"]["Webhook"][];
+            /** @description Webhooks an organization can have. */
+            limit: number;
+        };
+        WebhookCreate: {
+            url: string;
+            events: components["schemas"]["WebhookEvent"][];
+            description?: string | null;
+        };
+        WebhookUpdate: {
+            url?: string;
+            events?: components["schemas"]["WebhookEvent"][];
+            description?: string | null;
+            enabled?: boolean;
+        };
+        WebhookDelivery: {
+            id: string;
+            /** @description The same for every try. Use it to ignore repeats. */
+            eventId: string;
+            /** @description A `WebhookEvent`, or `webhook.test`. */
+            eventType: string;
+            /** @enum {string} */
+            status: "pending" | "delivered" | "failed";
+            attempts: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastAttemptAt: string | null;
+            /** Format: date-time */
+            nextAttemptAt: string | null;
+            /** @description HTTP status your server answered with. */
+            responseStatus: number | null;
+            /** @description Start of the answer, at most 500 characters. */
+            responseSnippet: string | null;
+            durationMs: number | null;
+            /** @description Why the last try failed: `bad_status`, `redirect`, `timeout`, `certificate`, `connection_refused`, `connection_failed`, `address_not_found`, `address_refused` or `switched_off`. */
+            error: string | null;
+        };
+        WebhookDeliveryPage: {
+            data: components["schemas"]["WebhookDelivery"][];
+            /** @description Cursor for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        WebhookDeliveryDetail: components["schemas"]["WebhookDelivery"] & {
+            payload: {
+                [key: string]: unknown;
+            };
+        };
         ApiKeyPage: {
             data: components["schemas"]["ApiKey"][];
             /** @description Cursor for the next page; null on the last page. */
@@ -4348,7 +5508,7 @@ export interface components {
             currency?: components["schemas"]["Currency"] | null;
             currencyLocked: boolean;
             /**
-             * @description Balance state (spec 00 §3.5).
+             * @description Balance state.
              * @enum {string}
              */
             state: "OK" | "LOW" | "ZERO_GRACE" | "DEPLETED";
@@ -4356,8 +5516,9 @@ export interface components {
             purchased: components["schemas"]["MoneyMinor"];
             grants: components["schemas"]["CreditGrant"][];
             unpostedUsage: components["schemas"]["MoneyDecimal"];
+            /** @description What everything costs an hour now. Sandboxes, CI jobs and stored snapshots at today's prices, plus the monthly price of servers and plans spread over the month. */
             burnPerHour: components["schemas"]["MoneyDecimal"];
-            /** @description Hours until zero at current burn; null when burn is 0. */
+            /** @description Hours until the balance can no longer pay for current use or a renewal, up to five years (43800). Null when nothing takes from the balance, also when renewals go to a saved card. */
             runwayHours?: number | null;
             monthToDate: {
                 productScope: components["schemas"]["ProductScope"];
@@ -4386,6 +5547,44 @@ export interface components {
             /** @enum {string|null} */
             suspendedReason: "ABUSE" | "INVOICE_OVERDUE" | "SANCTIONS" | null;
         };
+        /** @description What a payment was made with. */
+        PaymentMeans: {
+            /** @description Opaque identifier. */
+            paymentId: string;
+            /**
+             * @description `manual` is a bank transfer or another payment made to us directly.
+             * @enum {string}
+             */
+            method: "card" | "crypto" | "manual";
+            /** @description For example `card`, `link`, `paypal` or `pix`. */
+            methodType: string | null;
+            /** @description Card brand, for example `visa`. */
+            brand: string | null;
+            /** @description Last four digits of the card. */
+            last4: string | null;
+        };
+        DocumentPayment: components["schemas"]["PaymentMeans"] & {
+            /** @description The invoice this payment was taken for. Null for a top-up. */
+            invoice: {
+                /** @description Opaque identifier. */
+                id: string;
+                reference: string;
+            } | null;
+            /** @description On a credit note, the receipt it belongs to. */
+            receipt: {
+                /** @description Opaque identifier. */
+                id: string;
+                number: string;
+            } | null;
+        };
+        MyInvitation: {
+            /** @description Opaque identifier. */
+            id: string;
+            orgName: string;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            expiresAt: string;
+        };
         BillingDocument: {
             /** @description Opaque identifier. */
             id: string;
@@ -4401,6 +5600,8 @@ export interface components {
             total: components["schemas"]["MoneyMinor"];
             tax: components["schemas"]["MoneyMinor"];
             supersedesId?: string | null;
+            /** @description The payment behind a receipt or a credit note. Null for a statement. */
+            payment?: components["schemas"]["DocumentPayment"] | null;
             /** @description Path of the PDF download endpoint. */
             pdfUrl: string;
         };
@@ -4534,8 +5735,12 @@ export interface components {
             manageUrl?: string | null;
             scaleSets: {
                 /** @enum {string} */
-                size: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu";
+                size: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu" | "2vcpu-windows" | "4vcpu-windows" | "8vcpu-windows";
+                /** @enum {string} */
+                system: "linux" | "windows";
                 label: string;
+                /** @description What this organization pays per minute; null without a billing currency. */
+                pricePerMinute?: components["schemas"]["MoneyDecimal"] | null;
                 enabled: boolean;
                 ready: boolean;
                 /** @description No free runner of this size now. New jobs wait at GitHub until one is free. */
@@ -4545,9 +5750,23 @@ export interface components {
                  * @enum {string|null}
                  */
                 problem?: "connected_elsewhere" | "github_access" | "github_unreachable" | null;
+                /** @description Ubuntu versions of this size in service, each with its own label. They share price, limits and flat slots. Empty for Windows. */
+                images?: {
+                    /** @enum {string} */
+                    image: "ubuntu-24.04" | "ubuntu-26.04";
+                    label: string;
+                    enabled: boolean;
+                    ready: boolean;
+                    /** @enum {string|null} */
+                    problem: "connected_elsewhere" | "github_access" | "github_unreachable" | null;
+                }[];
             }[];
             eligibility: {
                 cardVerified: boolean;
+                /**
+                 * @deprecated
+                 * @description Always true.
+                 */
                 betaTermsAccepted: boolean;
                 /** @enum {string} */
                 hold: "none" | "review" | "hold";
@@ -4564,11 +5783,20 @@ export interface components {
             /** @enum {string} */
             status: "queued" | "booting" | "running" | "succeeded" | "failed" | "canceled" | "killed";
             /** @enum {string} */
-            size: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu";
+            size: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu" | "2vcpu-windows" | "4vcpu-windows" | "8vcpu-windows";
+            /** @enum {string} */
+            system: "linux" | "windows";
+            /**
+             * @description Ubuntu version of the runner; null for Windows.
+             * @enum {string|null}
+             */
+            image: "ubuntu-24.04" | "ubuntu-26.04" | null;
             /** @enum {string} */
             billingMode: "payg" | "slot";
             repository?: string | null;
             workflow?: string | null;
+            /** @description Git ref the workflow file was read from, such as `refs/heads/main`. */
+            workflowVersion?: string | null;
             jobName?: string | null;
             event?: string | null;
             /** Format: uri */
@@ -4577,6 +5805,11 @@ export interface components {
             endReason?: "completed" | "boot_failed" | "idle_timeout" | "hard_timeout" | "balance_depleted" | "spend_cap" | "abuse" | "admin" | "uninstalled" | "host_failure" | "public_repository" | null;
             /** Format: date-time */
             queuedAt: string;
+            /**
+             * Format: date-time
+             * @description When the runner for the job started.
+             */
+            runnerStartedAt?: string | null;
             /** Format: date-time */
             startedAt?: string | null;
             /** Format: date-time */
@@ -4596,7 +5829,14 @@ export interface components {
             /** @enum {string} */
             reason: "public_repository";
             /** @enum {string} */
-            size: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu";
+            size: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu" | "2vcpu-windows" | "4vcpu-windows" | "8vcpu-windows";
+            /** @enum {string} */
+            system: "linux" | "windows";
+            /**
+             * @description Ubuntu version of the runner; null for Windows.
+             * @enum {string|null}
+             */
+            image: "ubuntu-24.04" | "ubuntu-26.04" | null;
             /** @description owner/name. */
             repository: string;
             workflow: string | null;
@@ -4606,6 +5846,46 @@ export interface components {
             githubRunUrl: string | null;
             /** Format: date-time */
             refusedAt: string;
+        };
+        /** @description Totals of one group. */
+        CiUsageTotals: {
+            jobs: number;
+            /** @description Time the jobs ran. */
+            seconds: number;
+            /** @description Part of `seconds` covered by a flat slot. */
+            slotSeconds: number;
+            amount: components["schemas"]["MoneyDecimal"] | null;
+            /** @description Share of the total in thousandths, of cost or, without cost, of time. */
+            sharePermille: number;
+        };
+        CiUsageDay: components["schemas"]["CiUsageTotals"] & {
+            key: string;
+        };
+        CiUsageRepository: components["schemas"]["CiUsageTotals"] & {
+            repository: string | null;
+        };
+        CiUsageWorkflow: components["schemas"]["CiUsageTotals"] & {
+            repository: string | null;
+            workflow: string | null;
+        };
+        CiUsageSize: components["schemas"]["CiUsageTotals"] & {
+            size: string;
+            /** @enum {string} */
+            system: "linux" | "windows";
+        };
+        CiUsageReport: {
+            currency: components["schemas"]["Currency"];
+            amount: components["schemas"]["MoneyDecimal"] | null;
+            jobs: number;
+            seconds: number;
+            slotSeconds: number;
+            /** @description Average time from the runner being reserved to the job starting. */
+            averageStartSeconds: number | null;
+            days: components["schemas"]["CiUsageDay"][];
+            repositories: components["schemas"]["CiUsageRepository"][];
+            workflows: components["schemas"]["CiUsageWorkflow"][];
+            sizes: components["schemas"]["CiUsageSize"][];
+            longest: components["schemas"]["CiJob"][];
         };
         CiSettings: {
             jobTimeoutMinutes: number;
@@ -4763,6 +6043,8 @@ export interface components {
             locked: boolean;
             /** Format: date-time */
             lockedAt?: string | null;
+            /** @description Country guessed from the connection, to prefill a billing address. Only in the answer to `GET`; null when unknown. */
+            suggestedCountry?: string | null;
         };
         CustomIso: {
             /** @description Opaque identifier. */
@@ -4874,7 +6156,7 @@ export interface components {
         Invoice: {
             /** @description Opaque identifier. */
             id: string;
-            /** @description Short name to show to people, such as `20261221-4F6T7A` (billing date and the end of the id). It is also on the PDF. Invoices have no running number. */
+            /** @description Invoice number, such as `K7M2Q-0001`. It is also on the PDF. */
             reference?: string;
             /** @enum {string} */
             kind: "PURCHASE" | "RENEWAL" | "PRORATION" | "MIGRATED_DEBT";
@@ -4888,6 +6170,22 @@ export interface components {
             attempt: number;
             /** Format: date-time */
             nextAttemptAt?: string | null;
+            /** @description What the paid part came from. Empty while nothing is paid, and for an Enterprise invoice, which is paid with its own link. */
+            paidWith?: {
+                /**
+                 * @description `balance` is money that was on the account; `payment` was taken for this invoice.
+                 * @enum {string}
+                 */
+                source: "balance" | "payment";
+                amount: components["schemas"]["MoneyMinor"];
+                payment: components["schemas"]["PaymentMeans"] | null;
+                /** @description The receipt of that payment. */
+                receipt: {
+                    /** @description Opaque identifier. */
+                    id: string;
+                    number: string;
+                } | null;
+            }[];
             lines: {
                 /** @description Opaque identifier. */
                 id: string;
@@ -4977,7 +6275,10 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Format: date-time */
             joinedAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Last sign-in. Null when the member never signed in.
+             */
             lastSeenAt?: string | null;
         };
         MemberPage: {
@@ -4988,7 +6289,7 @@ export interface components {
         /**
          * @description Usage meter code. Open set: new meters are added as catalogue rows; accept unknown values.
          *     Known today: `SBX_VCPU_SECONDS`, `SBX_RAM_GIB_SECONDS`, `SBX_SNAPSHOT_GB_HOURS`, `CI_VCPU2_SECONDS`,
-         *     `CI_VCPU4_SECONDS`, `CI_VCPU8_SECONDS`, `CI_VCPU16_SECONDS`, `CI_CACHE_GB_HOURS`, `VM_SNAPSHOT_GB_HOURS`.
+         *     `CI_VCPU4_SECONDS`, `CI_VCPU8_SECONDS`, `CI_VCPU16_SECONDS`, `CI_WIN_VCPU2_SECONDS`, `CI_WIN_VCPU4_SECONDS`, `CI_WIN_VCPU8_SECONDS`, `CI_CACHE_GB_HOURS`, `VM_SNAPSHOT_GB_HOURS`.
          * @example SBX_VCPU_SECONDS
          */
         Meter: string;
@@ -5040,6 +6341,16 @@ export interface components {
             method: "card" | "crypto" | "manual";
             /** @description Reported after payment, e.g. card, pix, upi, paypal, link. */
             paymentMethodType?: string | null;
+            /** @description Card brand, for example `visa`. Null when not known, for example when the charge failed. */
+            brand?: string | null;
+            /** @description Last four digits of the card. */
+            last4?: string | null;
+            /** @description The first receipt of this payment. Null while no money has arrived. */
+            receipt?: {
+                /** @description Opaque identifier. */
+                id: string;
+                number: string;
+            } | null;
             /** @enum {string} */
             status: "CREATED" | "PENDING" | "PROCESSING" | "REQUIRES_ACTION" | "HELD" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELED";
             amount: components["schemas"]["MoneyMinor"];
@@ -5089,6 +6400,8 @@ export interface components {
             automaticCharges: "active" | "pending" | "not_supported";
             /** @enum {string} */
             status: "ACTIVE" | "EXPIRED";
+            /** @description The month on the card is over, so it cannot pay a top-up. */
+            expired: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -5248,6 +6561,28 @@ export interface components {
                 totalRunningVcpu: number;
             };
         };
+        SandboxSnapshot: {
+            /** @description Opaque identifier. */
+            id: string;
+            /** @description Start sandboxes with this as `template`. */
+            ref: string;
+            name: string | null;
+            tag: string;
+            /** @description The sandbox it was saved from. */
+            sandboxId: string;
+            vcpu: number;
+            memoryMib: number;
+            diskMib: number;
+            /** @description Stored size, billed at the rate of paused sandboxes. */
+            sizeBytes: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description The snapshot is deleted at this time.
+             */
+            expiresAt: string;
+        };
         SandboxTemplate: {
             /** @description Opaque identifier. */
             id: string;
@@ -5276,6 +6611,113 @@ export interface components {
         SandboxWithToken: components["schemas"]["Sandbox"] & {
             /** @description Token for the in-sandbox agent. Shown once. */
             agentToken: string;
+        };
+        /** @description The JSON form of the browser's `PublicKeyCredentialRequestOptions`. */
+        PasskeyRequestOptions: {
+            challenge: string;
+            rpId?: string;
+            timeout?: number;
+            /** @enum {string} */
+            userVerification?: "required";
+            allowCredentials?: ({
+                id: string;
+                /** @enum {string} */
+                type: "public-key";
+            } & {
+                [key: string]: unknown;
+            })[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The JSON form of the browser's `PublicKeyCredentialCreationOptions`. */
+        PasskeyCreationOptions: {
+            challenge: string;
+            rp: {
+                id?: string;
+                name: string;
+            };
+            user: {
+                id: string;
+                name: string;
+                displayName: string;
+            };
+            pubKeyCredParams: {
+                /** @enum {string} */
+                type: "public-key";
+                alg: number;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The JSON form of the credential from `navigator.credentials.get`. */
+        PasskeyAnswer: {
+            id: string;
+            rawId: string;
+            /** @enum {string} */
+            type: "public-key";
+            response: {
+                clientDataJSON: string;
+                authenticatorData: string;
+                signature: string;
+                userHandle?: string;
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The JSON form of the credential from `navigator.credentials.create`. */
+        NewPasskeyAnswer: {
+            id: string;
+            rawId: string;
+            /** @enum {string} */
+            type: "public-key";
+            response: {
+                clientDataJSON: string;
+                attestationObject: string;
+                transports?: string[];
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        Passkey: {
+            /** @description Opaque identifier. */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string | null;
+        };
+        AccountSecurity: {
+            /** @description False when the organization requires single sign-on. */
+            passkeysAllowed: boolean;
+            passkeys: components["schemas"]["Passkey"][];
+            /**
+             * Format: date-time
+             * @description Null while two-step sign-in is off.
+             */
+            twoStepSince: string | null;
+            /** @description An authenticator app is set up. */
+            authenticator: boolean;
+            recoveryCodesLeft: number;
+            /** @description The dashboard may offer a passkey once. */
+            offerPasskey: boolean;
+        };
+        OpenSession: {
+            id: string;
+            /** @description The session of this request. */
+            current: boolean;
+            /** @description Browser and system, such as `Chrome, Windows`. Empty when unknown. */
+            browser: string;
+            /** @description ISO 3166-1 alpha-2 code of the sign-in, from the network address. */
+            country: string | null;
+            /** Format: date-time */
+            signedInAt: string | null;
+            /** Format: date-time */
+            lastActiveAt: string;
         };
         Session: {
             user: components["schemas"]["User"];
@@ -5332,6 +6774,16 @@ export interface components {
             planCode: string;
             description: string;
             resourceRef?: string | null;
+            /** @description Name of the server or the address this pays for. Null for everything else. */
+            resourceName?: string | null;
+            /** @description Size of the server this pays for. Null for everything else. */
+            serverSize?: {
+                /** @description Plan name. Null for a custom size. */
+                plan: string | null;
+                vcpu: number;
+                ramMb: number;
+                diskGb: number;
+            } | null;
             quantity: number;
             unitPrice: components["schemas"]["MoneyMinor"];
             addOns: {
@@ -5380,8 +6832,8 @@ export interface components {
             payment: components["schemas"]["Payment"];
             checkout: {
                 /** @enum {string} */
-                kind: "embedded" | "redirect";
-                /** @description For the embedded card checkout. */
+                kind: "embedded" | "redirect" | "saved_card";
+                /** @description For the embedded card checkout, or for the bank's check of a saved card. */
                 clientSecret?: string | null;
                 /** @description Hosted page URL (crypto, or card in redirect mode). */
                 url?: string | null;
@@ -5486,13 +6938,37 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        WindowsLicence: {
+            /** @enum {string} */
+            state: "evaluation" | "evaluation_ended" | "restart_needed" | "licensed" | "not_activated";
+            /**
+             * @description Null until the server was checked.
+             * @enum {string|null}
+             */
+            edition: "standard" | "datacenter" | null;
+            /**
+             * Format: date-time
+             * @description End of the Windows trial.
+             */
+            endsAt: string | null;
+            /** @description True when the end is counted from the day Windows was installed and not read from the server. */
+            estimated: boolean;
+            /** @description How often Windows can still extend its trial. */
+            extensionsLeft: number | null;
+            /** @enum {string|null} */
+            activationProblem: "key_invalid" | "key_blocked" | "key_used_up" | "volume_server" | "wrong_edition" | "other" | null;
+            /** Format: date-time */
+            checkedAt: string | null;
+            /** Format: date-time */
+            keyEnteredAt: string | null;
+        };
         VmAction: {
             /** @description Opaque identifier. */
             id: string;
             /** @description Opaque identifier. */
             vmId: string;
             /** @enum {string} */
-            type: "create" | "start" | "stop" | "restart" | "rebuild" | "resize" | "reset_password" | "backup" | "restore" | "snapshot" | "rollback" | "mount_iso" | "unmount_iso" | "attach_network" | "detach_network" | "delete";
+            type: "create" | "start" | "stop" | "restart" | "rebuild" | "resize" | "reset_password" | "backup" | "restore" | "snapshot" | "rollback" | "mount_iso" | "unmount_iso" | "attach_network" | "detach_network" | "delete" | "check_licence" | "enter_licence";
             /** @enum {string} */
             status: "queued" | "running" | "succeeded" | "failed";
             progress?: number | null;
@@ -5592,9 +7068,18 @@ export interface components {
             status: "creating" | "ready" | "rolling_back" | "deleting" | "failed";
             /** @description Integer number of bytes, as a string. */
             sizeBytes?: string | null;
+            /**
+             * @deprecated
+             * @description Always 0. Snapshots of servers are free.
+             */
             accruedCost: components["schemas"]["MoneyDecimal"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description The snapshot is deleted after this time.
+             */
+            expiresAt: string;
         };
         LegalAcceptance: {
             id: string;
@@ -6137,7 +7622,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused. */
+            /** @description The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused. `second_step_required` when two-step sign-in is on; finish with `POST /auth/second-step/verify`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6222,7 +7707,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description The email address must be confirmed (`email_not_verified`), the account is suspended, single sign-on or another sign-in step is required, or `signup_closed`, when no account exists and new sign-ups are refused. */
+            /** @description The email address must be confirmed (`email_not_verified`), the account is suspended, single sign-on or another sign-in step is required, or `signup_closed`, when no account exists and new sign-ups are refused. `second_step_required` when two-step sign-in is on; finish with `POST /auth/second-step/verify`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6308,7 +7793,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused. */
+            /** @description The account is suspended, single sign-on is required, or `signup_closed`, when no account exists and new sign-ups are refused. `second_step_required` when two-step sign-in is on; finish with `POST /auth/second-step/verify`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6417,6 +7902,265 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "challenge": "3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                     *       "timeout": 300000,
+                     *       "rpId": "vmarea.com",
+                     *       "allowCredentials": [],
+                     *       "userVerification": "required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PasskeyRequestOptions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    verifyPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passkey: components["schemas"]["PasskeyAnswer"];
+                    /** @enum {string} */
+                    locale?: "en" | "pt-BR";
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    /** @description `vma_session` HttpOnly, Secure, SameSite=Lax cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": "clx9p3k2m0001qz8h4f6t7b2n",
+                     *         "email": "ana@example.com",
+                     *         "name": "Ana Souza",
+                     *         "avatarUrl": null,
+                     *         "locale": "pt-BR",
+                     *         "emailVerified": true,
+                     *         "createdAt": "2026-12-21T09:14:03Z"
+                     *       },
+                     *       "activeOrgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *       "orgs": [
+                     *         {
+                     *           "orgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *           "name": "Souza Labs",
+                     *           "role": "owner"
+                     *         }
+                     *       ],
+                     *       "expiresAt": "2026-12-28T09:14:03Z",
+                     *       "stepUpValidUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSecondStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "methods": [
+                     *         "passkey",
+                     *         "authenticator",
+                     *         "recovery_code"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        methods: ("passkey" | "authenticator" | "recovery_code")[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startSecondStepPasskey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "challenge": "3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                     *       "timeout": 300000,
+                     *       "rpId": "vmarea.com",
+                     *       "allowCredentials": [],
+                     *       "userVerification": "required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PasskeyRequestOptions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    verifySecondStep: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "authenticatorCode": "482913",
+                 *       "trustBrowser": true
+                 *     }
+                 */
+                "application/json": {
+                    passkey?: components["schemas"]["PasskeyAnswer"];
+                    /** @description Code of the authenticator app. Each code works once. */
+                    authenticatorCode?: string;
+                    /** @description One of the recovery codes. Each code works once. */
+                    recoveryCode?: string;
+                    /**
+                     * @description Skip the second step in this browser for 30 days. It is asked again earlier after a sign-in from another country or after wrong codes.
+                     * @default false
+                     */
+                    trustBrowser?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    /** @description `vma_session` HttpOnly, Secure, SameSite=Lax cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": "clx9p3k2m0001qz8h4f6t7b2n",
+                     *         "email": "ana@example.com",
+                     *         "name": "Ana Souza",
+                     *         "avatarUrl": null,
+                     *         "locale": "pt-BR",
+                     *         "emailVerified": true,
+                     *         "createdAt": "2026-12-21T09:14:03Z"
+                     *       },
+                     *       "activeOrgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *       "orgs": [
+                     *         {
+                     *           "orgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *           "name": "Souza Labs",
+                     *           "role": "owner"
+                     *         }
+                     *       ],
+                     *       "expiresAt": "2026-12-28T09:14:03Z",
+                     *       "stepUpValidUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
@@ -6652,6 +8396,48 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    startStepUpPasskey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "challenge": "3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                     *       "timeout": 300000,
+                     *       "rpId": "vmarea.com",
+                     *       "allowCredentials": [],
+                     *       "userVerification": "required"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PasskeyRequestOptions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     verifyStepUp: {
         parameters: {
             query?: never;
@@ -6673,7 +8459,13 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
-                    code: string;
+                    /** @description The emailed code. */
+                    code?: string;
+                    passkey?: components["schemas"]["PasskeyAnswer"];
+                    /** @description Code of the authenticator app. Each code works once. */
+                    authenticatorCode?: string;
+                    /** @description One of the recovery codes. Each code works once. */
+                    recoveryCode?: string;
                 };
             };
         };
@@ -7217,7 +9009,7 @@ export interface operations {
                     amountMinor: string;
                     /** @description Opaque identifier. */
                     paymentMethodId: string;
-                    /** @description Version of the charge-authorisation wording the user saw. Lanes 2026-12-22 contract; the server returns 422 `consent_required` when it is missing and `enabled` is true or the amounts change. */
+                    /** @description Version of the charge-authorisation wording the user saw. The server returns 422 `consent_required` when it is missing and `enabled` is true or the amounts change. */
                     consentWordingVersion?: string;
                     /** @description Positive integer amount in minor units (cents/pence), as a string. */
                     monthlyMaxMinor?: string | null;
@@ -7628,7 +9420,7 @@ export interface operations {
                      *         {
                      *           "id": "clx9p3k2m0080doc8h4f6t7a",
                      *           "kind": "TOPUP_RECEIPT",
-                     *           "number": "R-2026-000042",
+                     *           "number": "K7M2Q-R0042",
                      *           "issuedAt": "2026-12-21T09:21:20Z",
                      *           "periodStart": null,
                      *           "periodEnd": null,
@@ -7657,6 +9449,45 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    downloadBillingDocumentArchive: {
+        parameters: {
+            query: {
+                /**
+                 * @description Start of the period, included.
+                 * @example 2020-01-01T00:00:00Z
+                 */
+                from: string;
+                /**
+                 * @description End of the period, not included.
+                 * @example 2040-01-01T00:00:00Z
+                 */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example PK ... */
+                    "application/zip": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getBillingDocument: {
         parameters: {
             query?: never;
@@ -7679,7 +9510,7 @@ export interface operations {
                      * @example {
                      *       "id": "clx9p3k2m0080doc8h4f6t7a",
                      *       "kind": "TOPUP_RECEIPT",
-                     *       "number": "R-2026-000042",
+                     *       "number": "K7M2Q-R0042",
                      *       "issuedAt": "2026-12-21T09:21:20Z",
                      *       "periodStart": null,
                      *       "periodEnd": null,
@@ -7860,7 +9691,7 @@ export interface operations {
                      *             {
                      *               "id": "clx9p3k2m0071inl8h4f6t7a",
                      *               "subscriptionId": "clx9p3k2m0060sub8h4f6t7a",
-                     *               "description": "Cloud VM Large, web-01, with daily backups",
+                     *               "description": "Cloud VM web-01 (Large, 4 vCPU, 16 GB RAM, 160 GB disk)",
                      *               "periodStart": "2026-12-21T09:30:00Z",
                      *               "periodEnd": "2027-01-21T09:30:00Z",
                      *               "amount": {
@@ -7930,7 +9761,7 @@ export interface operations {
                      *         {
                      *           "id": "clx9p3k2m0071inl8h4f6t7a",
                      *           "subscriptionId": "clx9p3k2m0060sub8h4f6t7a",
-                     *           "description": "Cloud VM Large, web-01, with daily backups",
+                     *           "description": "Cloud VM web-01 (Large, 4 vCPU, 16 GB RAM, 160 GB disk)",
                      *           "periodStart": "2026-12-21T09:30:00Z",
                      *           "periodEnd": "2027-01-21T09:30:00Z",
                      *           "amount": {
@@ -8033,7 +9864,7 @@ export interface operations {
                      *           {
                      *             "id": "clx9p3k2m0071inl8h4f6t7a",
                      *             "subscriptionId": "clx9p3k2m0060sub8h4f6t7a",
-                     *             "description": "Cloud VM Large, web-01, with daily backups",
+                     *             "description": "Cloud VM web-01 (Large, 4 vCPU, 16 GB RAM, 160 GB disk)",
                      *             "periodStart": "2026-12-21T09:30:00Z",
                      *             "periodEnd": "2027-01-21T09:30:00Z",
                      *             "amount": {
@@ -9278,8 +11109,15 @@ export interface operations {
                      *           "id": "clx9p3k2m0060sub8h4f6t7a",
                      *           "productCode": "CLOUD_VM",
                      *           "planCode": "vm.large",
-                     *           "description": "Cloud VM Large, web-01",
+                     *           "description": "Cloud VM",
                      *           "resourceRef": "clx9p3k2m0100vm08h4f6t7a",
+                     *           "resourceName": "web-01",
+                     *           "serverSize": {
+                     *             "plan": "Large",
+                     *             "vcpu": 4,
+                     *             "ramMb": 16384,
+                     *             "diskGb": 160
+                     *           },
                      *           "quantity": 1,
                      *           "unitPrice": {
                      *             "currency": "USD",
@@ -9342,8 +11180,15 @@ export interface operations {
                      *       "id": "clx9p3k2m0060sub8h4f6t7a",
                      *       "productCode": "CLOUD_VM",
                      *       "planCode": "vm.large",
-                     *       "description": "Cloud VM Large, web-01",
+                     *       "description": "Cloud VM",
                      *       "resourceRef": "clx9p3k2m0100vm08h4f6t7a",
+                     *       "resourceName": "web-01",
+                     *       "serverSize": {
+                     *         "plan": "Large",
+                     *         "vcpu": 4,
+                     *         "ramMb": 16384,
+                     *         "diskGb": 160
+                     *       },
                      *       "quantity": 1,
                      *       "unitPrice": {
                      *         "currency": "USD",
@@ -9409,8 +11254,15 @@ export interface operations {
                      *       "id": "clx9p3k2m0060sub8h4f6t7a",
                      *       "productCode": "SBX_PLAN",
                      *       "planCode": "vm.large",
-                     *       "description": "Cloud VM Large, web-01",
+                     *       "description": "Cloud VM",
                      *       "resourceRef": "clx9p3k2m0100vm08h4f6t7a",
+                     *       "resourceName": "web-01",
+                     *       "serverSize": {
+                     *         "plan": "Large",
+                     *         "vcpu": 4,
+                     *         "ramMb": 16384,
+                     *         "diskGb": 160
+                     *       },
                      *       "quantity": 1,
                      *       "unitPrice": {
                      *         "currency": "USD",
@@ -9446,6 +11298,47 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveLeavingReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the subscription. */
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "NOT_NEEDED"
+                 *     }
+                 */
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "TOO_EXPENSIVE" | "NOT_NEEDED" | "MISSING_FEATURE" | "PROBLEMS" | "OTHER_PROVIDER" | "OTHER";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
@@ -9557,8 +11450,15 @@ export interface operations {
                      *       "id": "clx9p3k2m0060sub8h4f6t7a",
                      *       "productCode": "CLOUD_VM",
                      *       "planCode": "vm.large",
-                     *       "description": "Cloud VM Large, web-01",
+                     *       "description": "Cloud VM",
                      *       "resourceRef": "clx9p3k2m0100vm08h4f6t7a",
+                     *       "resourceName": "web-01",
+                     *       "serverSize": {
+                     *         "plan": "Large",
+                     *         "vcpu": 4,
+                     *         "ramMb": 16384,
+                     *         "diskGb": 160
+                     *       },
                      *       "quantity": 1,
                      *       "unitPrice": {
                      *         "currency": "USD",
@@ -9617,9 +11517,8 @@ export interface operations {
                  * @example {
                  *       "amountMinor": "2500",
                  *       "method": "card",
-                 *       "immediateSupplyConsent": true,
-                 *       "consentWordingVersion": "topup-waiver-2026-12-22",
                  *       "uiMode": "embedded",
+                 *       "turnstileToken": "0.zR3x...",
                  *       "returnUrl": "https://app.vmarea.com/billing?topup=done"
                  *     }
                  */
@@ -9633,11 +11532,24 @@ export interface operations {
                      * @enum {string}
                      */
                     uiMode?: "embedded" | "redirect";
-                    /** Format: uri */
+                    /** @description Card only. A saved card of this organization to charge now, in place of the checkout. `uiMode` and `returnUrl` are not used. */
+                    paymentMethodId?: string;
+                    /** @description Bot check token. Required to pay with a card that is not saved. */
+                    turnstileToken?: string;
+                    /**
+                     * Format: uri
+                     * @description The page after the checkout. We add `payment` with the payment's ID, and `checkout=left` when the customer left without paying.
+                     */
                     returnUrl?: string;
-                    /** @description True when a consumer ticked the box that asks for the credit at once and acknowledges losing the 14-day right to cancel this top-up. Optional: without it the top-up still works and the right applies. Ignored for business customers, who do not have the right. */
+                    /**
+                     * @deprecated
+                     * @description Accepted and ignored. A consumer keeps the 14-day right on the unspent part of every new top-up.
+                     */
                     immediateSupplyConsent?: boolean;
-                    /** @description Version of the box wording the customer saw. Without it no consent is recorded. */
+                    /**
+                     * @deprecated
+                     * @description Accepted and ignored.
+                     */
                     consentWordingVersion?: string;
                 };
             };
@@ -9885,17 +11797,6 @@ export interface operations {
                      *           "amount": {
                      *             "currency": "USD",
                      *             "amount": "3.1200"
-                     *           }
-                     *         },
-                     *         {
-                     *           "key": "VM_SNAPSHOT_GB_HOURS",
-                     *           "productScope": "VM",
-                     *           "meter": "VM_SNAPSHOT_GB_HOURS",
-                     *           "quantity": "2920",
-                     *           "unit": "gb_hour",
-                     *           "amount": {
-                     *             "currency": "USD",
-                     *             "amount": "0.1200"
                      *           }
                      *         }
                      *       ]
@@ -10234,27 +12135,31 @@ export interface operations {
                      *       "scaleSets": [
                      *         {
                      *           "size": "2vcpu",
+                     *           "system": "linux",
                      *           "label": "vmarea-2vcpu",
                      *           "enabled": true,
                      *           "ready": true
                      *         },
                      *         {
                      *           "size": "4vcpu",
+                     *           "system": "linux",
                      *           "label": "vmarea-4vcpu",
                      *           "enabled": true,
                      *           "ready": true
                      *         },
                      *         {
                      *           "size": "8vcpu",
+                     *           "system": "linux",
                      *           "label": "vmarea-8vcpu",
                      *           "enabled": true,
                      *           "ready": true
                      *         },
                      *         {
                      *           "size": "16vcpu",
+                     *           "system": "linux",
                      *           "label": "vmarea-16vcpu",
-                     *           "enabled": false,
-                     *           "ready": false
+                     *           "enabled": true,
+                     *           "ready": true
                      *         }
                      *       ],
                      *       "eligibility": {
@@ -10312,7 +12217,9 @@ export interface operations {
                 /** @description owner/name. */
                 repository?: string;
                 /** @description Filter. */
-                size?: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu";
+                size?: "2vcpu" | "4vcpu" | "8vcpu" | "16vcpu" | "2vcpu-windows" | "4vcpu-windows" | "8vcpu-windows";
+                /** @description Order by the time queued. Default newest. */
+                sort?: "newest" | "oldest";
                 /** @description Start of range (inclusive), UTC. */
                 from?: components["parameters"]["From"];
                 /** @description End of range (exclusive), UTC. */
@@ -10341,6 +12248,7 @@ export interface operations {
                      *           "id": "clx9p3k2m0300job8h4f6t7a",
                      *           "status": "succeeded",
                      *           "size": "4vcpu",
+                     *           "system": "linux",
                      *           "billingMode": "payg",
                      *           "repository": "souza-labs/api",
                      *           "workflow": "ci.yml",
@@ -10395,6 +12303,7 @@ export interface operations {
                      *       "id": "clx9p3k2m0300job8h4f6t7a",
                      *       "status": "succeeded",
                      *       "size": "4vcpu",
+                     *       "system": "linux",
                      *       "billingMode": "payg",
                      *       "repository": "souza-labs/api",
                      *       "workflow": "ci.yml",
@@ -10445,6 +12354,7 @@ export interface operations {
                      *           "id": "clx9p3k2m0400rjob8h4f6t7",
                      *           "reason": "public_repository",
                      *           "size": "4vcpu",
+                     *           "system": "linux",
                      *           "repository": "souza-labs/website",
                      *           "workflow": "ci.yml",
                      *           "jobName": "test (node 24)",
@@ -10457,6 +12367,39 @@ export interface operations {
                      */
                     "application/json": {
                         data: components["schemas"]["CiRefusedJob"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listCiRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         "souza-labs/api"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        data: string[];
                     };
                 };
             };
@@ -10489,8 +12432,8 @@ export interface operations {
                      *       "betaTermsAcceptedAt": "2026-12-21T11:58:00Z",
                      *       "betaTermsVersion": "2026-12-20",
                      *       "limits": {
-                     *         "maxPaygRunners": 4,
-                     *         "maxPaygVcpu": 16,
+                     *         "maxPaygRunners": 8,
+                     *         "maxPaygVcpu": 32,
                      *         "maxSlotsPerSize": 2,
                      *         "maxJobTimeoutMinutes": 360
                      *       }
@@ -10529,7 +12472,10 @@ export interface operations {
                     jobTimeoutMinutes?: number;
                     slotsOnly?: boolean;
                     publicRepositories?: boolean;
-                    /** @description Accepts these terms. Session only. */
+                    /**
+                     * @deprecated
+                     * @description Not needed any more. Still stored when sent. Session only.
+                     */
                     acceptBetaTermsVersion?: string;
                 };
             };
@@ -10549,8 +12495,8 @@ export interface operations {
                      *       "betaTermsAcceptedAt": "2026-12-21T11:58:00Z",
                      *       "betaTermsVersion": "2026-12-20",
                      *       "limits": {
-                     *         "maxPaygRunners": 4,
-                     *         "maxPaygVcpu": 16,
+                     *         "maxPaygRunners": 8,
+                     *         "maxPaygVcpu": 32,
                      *         "maxSlotsPerSize": 2,
                      *         "maxJobTimeoutMinutes": 360
                      *       }
@@ -10755,6 +12701,63 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getCiUsageReport: {
+        parameters: {
+            query: {
+                /**
+                 * @description Start of the period.
+                 * @example 2026-12-01T00:00:00Z
+                 */
+                from: string;
+                /**
+                 * @description End of the period, not included.
+                 * @example 2027-01-01T00:00:00Z
+                 */
+                to: string;
+                /** @description Default json. */
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "currency": "USD",
+                     *       "amount": {
+                     *         "currency": "USD",
+                     *         "amount": "0.2400"
+                     *       },
+                     *       "jobs": 1,
+                     *       "seconds": 1440,
+                     *       "slotSeconds": 0,
+                     *       "averageStartSeconds": 9,
+                     *       "days": [],
+                     *       "repositories": [],
+                     *       "workflows": [],
+                     *       "sizes": [],
+                     *       "longest": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CiUsageReport"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     createExtraIp: {
         parameters: {
             query?: never;
@@ -10772,7 +12775,7 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "location": "fra",
+                 *       "location": "de-germany",
                  *       "vmId": null
                  *     }
                  */
@@ -10797,7 +12800,7 @@ export interface operations {
                      *       "address": "203.0.113.77",
                      *       "version": "4",
                      *       "kind": "extra",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "vmId": null,
                      *       "reverseDns": null,
                      *       "price": {
@@ -10899,7 +12902,7 @@ export interface operations {
                      *       "address": "203.0.113.77",
                      *       "version": "4",
                      *       "kind": "extra",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "vmId": "clx9p3k2m0100vm08h4f6t7a",
                      *       "reverseDns": null,
                      *       "price": {
@@ -10953,7 +12956,7 @@ export interface operations {
                      *       "address": "203.0.113.77",
                      *       "version": "4",
                      *       "kind": "extra",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "vmId": null,
                      *       "reverseDns": null,
                      *       "price": {
@@ -11686,7 +13689,7 @@ export interface operations {
                      *         "address": "203.0.113.24",
                      *         "version": "4",
                      *         "kind": "primary",
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "vmId": "clx9p3k2m0100vm08h4f6t7a",
                      *         "reverseDns": "web-01.souzalabs.example",
                      *         "price": null,
@@ -11697,7 +13700,7 @@ export interface operations {
                      *         "address": "203.0.113.77",
                      *         "version": "4",
                      *         "kind": "extra",
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "vmId": null,
                      *         "reverseDns": null,
                      *         "price": {
@@ -11759,7 +13762,7 @@ export interface operations {
                      *       "address": "203.0.113.24",
                      *       "version": "4",
                      *       "kind": "primary",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "vmId": "clx9p3k2m0100vm08h4f6t7a",
                      *       "reverseDns": "mail.souzalabs.example",
                      *       "price": null,
@@ -11799,7 +13802,7 @@ export interface operations {
                      *       {
                      *         "id": "clx9p3k2m0190iso8h4f6t7a",
                      *         "name": "alpine-3.21",
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "sourceUrl": "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso",
                      *         "status": "ready",
                      *         "sizeBytes": "65011712",
@@ -11836,7 +13839,7 @@ export interface operations {
                 /**
                  * @example {
                  *       "name": "alpine-3.21",
-                 *       "location": "fra",
+                 *       "location": "de-germany",
                  *       "sourceUrl": "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso"
                  *     }
                  */
@@ -11860,7 +13863,7 @@ export interface operations {
                      * @example {
                      *       "id": "clx9p3k2m0190iso8h4f6t7a",
                      *       "name": "alpine-3.21",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "sourceUrl": "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso",
                      *       "status": "downloading",
                      *       "sizeBytes": null,
@@ -11937,13 +13940,13 @@ export interface operations {
                     /**
                      * @example [
                      *       {
-                     *         "code": "fra",
+                     *         "code": "de-germany",
                      *         "name": "Frankfurt",
                      *         "countryCode": "DE",
                      *         "available": true
                      *       },
                      *       {
-                     *         "code": "nyc",
+                     *         "code": "united-states-ny",
                      *         "name": "New York",
                      *         "countryCode": "US",
                      *         "available": true
@@ -12049,6 +14052,752 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listMyInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "clx9p3k2m0003inv8h4f6t7b",
+                     *           "orgName": "Souza Labs",
+                     *           "role": "developer",
+                     *           "expiresAt": "2026-12-28T09:14:03Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["MyInvitation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    acceptMyInvitation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the invitation. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": "clx9p3k2m0001qz8h4f6t7b2n",
+                     *         "email": "ana@example.com",
+                     *         "name": "Ana Souza",
+                     *         "avatarUrl": null,
+                     *         "locale": "pt-BR",
+                     *         "emailVerified": true,
+                     *         "createdAt": "2026-12-21T09:14:03Z"
+                     *       },
+                     *       "activeOrgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *       "orgs": [
+                     *         {
+                     *           "orgId": "clx9p3k2m0002orgq8h4f6t7b",
+                     *           "name": "Souza Labs",
+                     *           "role": "owner"
+                     *         }
+                     *       ],
+                     *       "expiresAt": "2026-12-28T09:14:03Z",
+                     *       "stepUpValidUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    declineMyInvitation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the invitation. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startAuthenticator: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+                     *       "otpauthUri": "otpauth://totp/VMArea%3Aana%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=VMArea"
+                     *     }
+                     */
+                    "application/json": {
+                        secret: string;
+                        otpauthUri: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    removeAuthenticator: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    confirmAuthenticator: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "482913"
+                 *     }
+                 */
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "recoveryCodes": [
+                     *         "a7kq-2mzx-9wtp",
+                     *         "b3hd-8ncr-4yvu"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        recoveryCodes: string[] | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    addPasskey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passkey: components["schemas"]["NewPasskeyAnswer"];
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0301pky8h4f6t7b",
+                     *       "name": "Chrome, Windows",
+                     *       "createdAt": "2026-12-22T12:00:00Z",
+                     *       "lastUsedAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markPasskeyOffered: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startAddPasskey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "challenge": "3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                     *       "rp": {
+                     *         "id": "vmarea.com",
+                     *         "name": "VMArea"
+                     *       },
+                     *       "user": {
+                     *         "id": "Y2x4OXAzazJtMDAwMXF6OGg0ZjZ0N2Iybg",
+                     *         "name": "ana@example.com",
+                     *         "displayName": "Ana Souza"
+                     *       },
+                     *       "pubKeyCredParams": [
+                     *         {
+                     *           "type": "public-key",
+                     *           "alg": -7
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PasskeyCreationOptions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    removePasskey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    renamePasskey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Work laptop"
+                 *     }
+                 */
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0301pky8h4f6t7b",
+                     *       "name": "Work laptop",
+                     *       "createdAt": "2026-12-22T12:00:00Z",
+                     *       "lastUsedAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    renewRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "recoveryCodes": [
+                     *         "a7kq-2mzx-9wtp",
+                     *         "b3hd-8ncr-4yvu"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        recoveryCodes: string[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getMySecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "passkeysAllowed": true,
+                     *       "passkeys": [
+                     *         {
+                     *           "id": "clx9p3k2m0301pky8h4f6t7b",
+                     *           "name": "Chrome, Windows",
+                     *           "createdAt": "2026-12-22T12:00:00Z",
+                     *           "lastUsedAt": "2026-12-23T08:10:00Z"
+                     *         }
+                     *       ],
+                     *       "twoStepSince": null,
+                     *       "authenticator": false,
+                     *       "recoveryCodesLeft": 0,
+                     *       "offerPasskey": false
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AccountSecurity"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listMySessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "3f1c0a9b7d2e4c5f6a7b8c9d",
+                     *           "current": true,
+                     *           "browser": "Chrome, Windows",
+                     *           "country": "BR",
+                     *           "signedInAt": "2026-12-22T12:00:00Z",
+                     *           "lastActiveAt": "2026-12-23T08:10:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["OpenSession"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    endOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    endSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    turnOnTwoStep: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "recoveryCodes": [
+                     *         "a7kq-2mzx-9wtp",
+                     *         "b3hd-8ncr-4yvu"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        recoveryCodes: string[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    turnOffTwoStep: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listNetworks: {
         parameters: {
             query?: never;
@@ -12069,7 +14818,7 @@ export interface operations {
                      *       {
                      *         "id": "clx9p3k2m0180net8h4f6t7a",
                      *         "name": "backend",
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "cidr": "10.20.0.0/24",
                      *         "status": "ready",
                      *         "attachments": [
@@ -12109,7 +14858,7 @@ export interface operations {
                 /**
                  * @example {
                  *       "name": "backend",
-                 *       "location": "fra"
+                 *       "location": "de-germany"
                  *     }
                  */
                 "application/json": {
@@ -12131,7 +14880,7 @@ export interface operations {
                      * @example {
                      *       "id": "clx9p3k2m0180net8h4f6t7a",
                      *       "name": "backend",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "cidr": "10.20.0.0/24",
                      *       "status": "creating",
                      *       "attachments": [],
@@ -12174,7 +14923,7 @@ export interface operations {
                      * @example {
                      *       "id": "clx9p3k2m0180net8h4f6t7a",
                      *       "name": "backend",
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "cidr": "10.20.0.0/24",
                      *       "status": "ready",
                      *       "attachments": [
@@ -12283,7 +15032,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -12397,7 +15146,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -12640,6 +15389,112 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listActivity: {
+        parameters: {
+            query?: {
+                /** @description Only entries of this member or API key (its id). */
+                actor?: string;
+                /** @description Only entries of one area. */
+                area?: components["schemas"]["ActivityArea"];
+                /** @description Start of the period, inclusive. */
+                from?: string;
+                /** @description End of the period, exclusive. */
+                to?: string;
+                /** @description Language of the sentences. */
+                locale?: "en" | "pt-BR";
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from the previous page's `nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "clx9p3k2m0009act8h4f6t7e",
+                     *           "at": "2026-12-22T08:41:10.000Z",
+                     *           "area": "keys",
+                     *           "action": "apikey.create",
+                     *           "summary": "Created an API key",
+                     *           "actor": {
+                     *             "type": "member",
+                     *             "id": "clx9p3k2m0001qz8h4f6t7b2n",
+                     *             "name": "Ana Lima",
+                     *             "email": "ana@example.com"
+                     *           },
+                     *           "target": {
+                     *             "type": "api_key",
+                     *             "id": "clx9p3k2m0005key8h4f6t7e",
+                     *             "name": "agent-runner prod"
+                     *           },
+                     *           "ip": "203.0.113.7"
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    exportActivity: {
+        parameters: {
+            query?: {
+                /** @description Only entries of this member or API key (its id). */
+                actor?: string;
+                /** @description Only entries of one area. */
+                area?: components["schemas"]["ActivityArea"];
+                /** @description Start of the period, inclusive. */
+                from?: string;
+                /** @description End of the period, exclusive. */
+                to?: string;
+                /** @description Language of the sentences. */
+                locale?: "en" | "pt-BR";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example "Time (UTC)","Person","Email","Action","Item","IP address"
+                     *     "2026-12-22T08:41:10.000Z","Ana Lima","ana@example.com","Created an API key","agent-runner prod","203.0.113.7"
+                     */
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
@@ -13032,6 +15887,54 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    resendInvitation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the invitation. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0004inv8h4f6t7d",
+                     *       "email": "lucas@example.com",
+                     *       "role": "developer",
+                     *       "invitedBy": "clx9p3k2m0001qz8h4f6t7b2n",
+                     *       "expiresAt": "2026-12-29T10:00:00Z",
+                     *       "status": "pending",
+                     *       "createdAt": "2026-12-21T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listMembers: {
         parameters: {
             query?: {
@@ -13384,6 +16287,626 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSandboxSnapshots: {
+        parameters: {
+            query?: {
+                /** @description Only snapshots of this sandbox. */
+                sandboxId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether running sandboxes can be saved right now. */
+                        available: boolean;
+                        data: components["schemas"]["SandboxSnapshot"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSandboxSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier or name of the snapshot. */
+                snapshotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxSnapshot"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteSandboxSnapshot: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier or name of the snapshot. */
+                snapshotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. No content. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "clx9p3k2m0007whk8h4f6t7e",
+                     *           "url": "https://example.com/webhooks/vmarea",
+                     *           "description": "Agent orchestrator",
+                     *           "events": [
+                     *             "sandbox.paused",
+                     *             "sandbox.ended"
+                     *           ],
+                     *           "status": "on",
+                     *           "offReason": null,
+                     *           "createdAt": "2026-12-22T08:00:00.000Z",
+                     *           "lastSuccessAt": "2026-12-22T08:41:10.000Z",
+                     *           "previousSecretUntil": null
+                     *         }
+                     *       ],
+                     *       "limit": 5
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "url": "https://example.com/webhooks/vmarea",
+                 *       "events": [
+                 *         "sandbox.paused",
+                 *         "sandbox.ended"
+                 *       ],
+                 *       "description": "Agent orchestrator"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookCreate"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0007whk8h4f6t7e",
+                     *       "url": "https://example.com/webhooks/vmarea",
+                     *       "description": "Agent orchestrator",
+                     *       "events": [
+                     *         "sandbox.paused",
+                     *         "sandbox.ended"
+                     *       ],
+                     *       "status": "on",
+                     *       "offReason": null,
+                     *       "createdAt": "2026-12-22T08:00:00.000Z",
+                     *       "lastSuccessAt": null,
+                     *       "previousSecretUntil": null,
+                     *       "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo="
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookWithSecret"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0007whk8h4f6t7e",
+                     *       "url": "https://example.com/webhooks/vmarea",
+                     *       "description": "Agent orchestrator",
+                     *       "events": [
+                     *         "sandbox.paused",
+                     *         "sandbox.ended"
+                     *       ],
+                     *       "status": "on",
+                     *       "offReason": null,
+                     *       "createdAt": "2026-12-22T08:00:00.000Z",
+                     *       "lastSuccessAt": "2026-12-22T08:41:10.000Z",
+                     *       "previousSecretUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "events": [
+                 *         "sandbox.ended"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0007whk8h4f6t7e",
+                     *       "url": "https://example.com/webhooks/vmarea",
+                     *       "description": "Agent orchestrator",
+                     *       "events": [
+                     *         "sandbox.ended"
+                     *       ],
+                     *       "status": "on",
+                     *       "offReason": null,
+                     *       "createdAt": "2026-12-22T08:00:00.000Z",
+                     *       "lastSuccessAt": "2026-12-22T08:41:10.000Z",
+                     *       "previousSecretUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    rotateWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0007whk8h4f6t7e",
+                     *       "url": "https://example.com/webhooks/vmarea",
+                     *       "description": "Agent orchestrator",
+                     *       "events": [
+                     *         "sandbox.paused",
+                     *         "sandbox.ended"
+                     *       ],
+                     *       "status": "on",
+                     *       "offReason": null,
+                     *       "createdAt": "2026-12-22T08:00:00.000Z",
+                     *       "lastSuccessAt": "2026-12-22T08:41:10.000Z",
+                     *       "previousSecretUntil": "2026-12-23T08:41:10.000Z",
+                     *       "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo="
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookWithSecret"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0008dlv8h4f6t7e",
+                     *       "eventId": "evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e",
+                     *       "eventType": "webhook.test",
+                     *       "status": "pending",
+                     *       "attempts": 0,
+                     *       "createdAt": "2026-12-22T08:41:09.000Z",
+                     *       "lastAttemptAt": null,
+                     *       "nextAttemptAt": "2026-12-22T08:41:09.000Z",
+                     *       "responseStatus": null,
+                     *       "responseSnippet": null,
+                     *       "durationMs": null,
+                     *       "error": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                /** @description Only deliveries in this state. */
+                status?: "pending" | "delivered" | "failed";
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from the previous page's `nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "clx9p3k2m0008dlv8h4f6t7e",
+                     *           "eventId": "evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e",
+                     *           "eventType": "sandbox.ended",
+                     *           "status": "delivered",
+                     *           "attempts": 1,
+                     *           "createdAt": "2026-12-22T08:41:09.000Z",
+                     *           "lastAttemptAt": "2026-12-22T08:41:10.000Z",
+                     *           "nextAttemptAt": null,
+                     *           "responseStatus": 200,
+                     *           "responseSnippet": "ok",
+                     *           "durationMs": 84,
+                     *           "error": null
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookDeliveryPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+                /** @description Identifier of the delivery. */
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0008dlv8h4f6t7e",
+                     *       "eventId": "evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e",
+                     *       "eventType": "sandbox.ended",
+                     *       "status": "delivered",
+                     *       "attempts": 1,
+                     *       "createdAt": "2026-12-22T08:41:09.000Z",
+                     *       "lastAttemptAt": "2026-12-22T08:41:10.000Z",
+                     *       "nextAttemptAt": null,
+                     *       "responseStatus": 200,
+                     *       "responseSnippet": "ok",
+                     *       "durationMs": 84,
+                     *       "error": null,
+                     *       "payload": {
+                     *         "id": "evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e",
+                     *         "type": "sandbox.ended",
+                     *         "createdAt": "2026-12-22T08:41:09.000Z",
+                     *         "data": {
+                     *           "sandboxId": "i1a2b3c4d5e6f7g8h9j0k",
+                     *           "templateId": "tpl_base",
+                     *           "metadata": {
+                     *             "user": "42"
+                     *           },
+                     *           "sandboxCreatedAt": "2026-12-22T08:00:00.000Z",
+                     *           "reason": "timeout"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookDeliveryDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resendWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the webhook. */
+                webhookId: string;
+                /** @description Identifier of the delivery. */
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "clx9p3k2m0008dlv8h4f6t7e",
+                     *       "eventId": "evt_6f1c2a4e8b9d4c0f9a7e5d3b1c2f4a6e",
+                     *       "eventType": "sandbox.ended",
+                     *       "status": "pending",
+                     *       "attempts": 0,
+                     *       "createdAt": "2026-12-22T08:41:09.000Z",
+                     *       "lastAttemptAt": "2026-12-22T08:41:10.000Z",
+                     *       "nextAttemptAt": "2026-12-22T09:00:00.000Z",
+                     *       "responseStatus": 200,
+                     *       "responseSnippet": "ok",
+                     *       "durationMs": 84,
+                     *       "error": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
@@ -13790,7 +17313,10 @@ export interface operations {
     };
     getSandboxLimits: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Template name or id. Adds `sizes`, the sizes a sandbox from it can have. `hourlyRate` is left out until the organization has a currency. */
+                template?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13847,6 +17373,14 @@ export interface operations {
                             pausedSandboxes: number;
                             customTemplates: number;
                         };
+                        /** @description Only with `template`. */
+                        sizes?: {
+                            vcpu: number;
+                            memoryMib: number;
+                            /** @description Used when a create names no size. */
+                            default: boolean;
+                            hourlyRate?: components["schemas"]["MoneyDecimal"];
+                        }[];
                     };
                 };
             };
@@ -14479,6 +18013,50 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    createSandboxSnapshot: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the sandbox. */
+                sandboxId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Name, or `name:tag`. Letters, digits, "-" and "_". */
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxSnapshot"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     pauseSandbox: {
         parameters: {
             query?: never;
@@ -14805,6 +18383,156 @@ export interface operations {
                         expiresAt: string;
                     };
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    openSandboxTerminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the sandbox. */
+                sandboxId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cols: number;
+                    rows: number;
+                    pid?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Server-sent events. `ready` has the `pid`, `output` has base64 `data`, `exit` has the `exitCode`, `closed` means access or the sandbox ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    sendSandboxTerminalInput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the sandbox. */
+                sandboxId: string;
+                /** @description Process id of the shell, from the `ready` event. */
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: byte */
+                    data: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resizeSandboxTerminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the sandbox. */
+                sandboxId: string;
+                /** @description Process id of the shell, from the `ready` event. */
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cols: number;
+                    rows: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    closeSandboxTerminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the sandbox. */
+                sandboxId: string;
+                /** @description Process id of the shell, from the `ready` event. */
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
@@ -15167,7 +18895,7 @@ export interface operations {
                      *           "vcpu": 4,
                      *           "memoryMib": 16384,
                      *           "diskGb": 160,
-                     *           "location": "fra",
+                     *           "location": "de-germany",
                      *           "image": {
                      *             "id": "clx9p3k2m0110img8h4f6t7a",
                      *             "slug": "ubuntu-24.04",
@@ -15237,7 +18965,7 @@ export interface operations {
                  *       "name": "web-01",
                  *       "hostname": "web-01.souzalabs.example",
                  *       "planCode": "vm.large",
-                 *       "location": "fra",
+                 *       "location": "de-germany",
                  *       "imageId": "clx9p3k2m0110img8h4f6t7a",
                  *       "sshKeyIds": [
                  *         "clx9p3k2m0150ssh8h4f6t7a"
@@ -15291,7 +19019,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -15367,7 +19095,7 @@ export interface operations {
                      *         "id": "clx9p3k2m0101vm08h4f6t7a",
                      *         "name": "old-db",
                      *         "planCode": "vm.medium",
-                     *         "location": "nyc",
+                     *         "location": "united-states-ny",
                      *         "deletedAt": "2026-12-15T08:00:00Z",
                      *         "restorableUntil": "2026-12-29T08:00:00Z",
                      *         "restorePrice": {
@@ -15432,7 +19160,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -15536,11 +19264,11 @@ export interface operations {
                      *         },
                      *         "locations": [
                      *           {
-                     *             "code": "fra",
+                     *             "code": "de-germany",
                      *             "available": true
                      *           },
                      *           {
-                     *             "code": "nyc",
+                     *             "code": "united-states-ny",
                      *             "available": true
                      *           }
                      *         ]
@@ -15563,11 +19291,11 @@ export interface operations {
                      *         },
                      *         "locations": [
                      *           {
-                     *             "code": "fra",
+                     *             "code": "de-germany",
                      *             "available": true
                      *           },
                      *           {
-                     *             "code": "nyc",
+                     *             "code": "united-states-ny",
                      *             "available": false
                      *           }
                      *         ]
@@ -15611,7 +19339,7 @@ export interface operations {
                      *       "vcpu": 4,
                      *       "memoryMib": 16384,
                      *       "diskGb": 160,
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "image": {
                      *         "id": "clx9p3k2m0110img8h4f6t7a",
                      *         "slug": "ubuntu-24.04",
@@ -15697,7 +19425,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -15811,7 +19539,7 @@ export interface operations {
                      *       "vcpu": 4,
                      *       "memoryMib": 16384,
                      *       "diskGb": 160,
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "image": {
                      *         "id": "clx9p3k2m0110img8h4f6t7a",
                      *         "slug": "ubuntu-24.04",
@@ -15969,7 +19697,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -16141,7 +19869,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -16241,7 +19969,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -16340,7 +20068,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -16451,7 +20179,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -16561,7 +20289,7 @@ export interface operations {
                      *       "vcpu": 4,
                      *       "memoryMib": 16384,
                      *       "diskGb": 160,
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "image": {
                      *         "id": "clx9p3k2m0110img8h4f6t7a",
                      *         "slug": "ubuntu-24.04",
@@ -16809,7 +20537,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -16945,7 +20673,7 @@ export interface operations {
                      *       "vcpu": 4,
                      *       "memoryMib": 16384,
                      *       "diskGb": 160,
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "image": {
                      *         "id": "clx9p3k2m0110img8h4f6t7a",
                      *         "slug": "ubuntu-24.04",
@@ -17093,7 +20821,7 @@ export interface operations {
                      *       "vcpu": 4,
                      *       "memoryMib": 16384,
                      *       "diskGb": 160,
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "image": {
                      *         "id": "clx9p3k2m0110img8h4f6t7a",
                      *         "slug": "ubuntu-24.04",
@@ -17194,7 +20922,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -17293,7 +21021,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -17458,7 +21186,7 @@ export interface operations {
                      *       "vcpu": 4,
                      *       "memoryMib": 16384,
                      *       "diskGb": 160,
-                     *       "location": "fra",
+                     *       "location": "de-germany",
                      *       "image": {
                      *         "id": "clx9p3k2m0110img8h4f6t7a",
                      *         "slug": "ubuntu-24.04",
@@ -17536,9 +21264,10 @@ export interface operations {
                      *         "sizeBytes": "4294967296",
                      *         "accruedCost": {
                      *           "currency": "USD",
-                     *           "amount": "0.0118"
+                     *           "amount": "0"
                      *         },
-                     *         "createdAt": "2026-12-21T12:00:00Z"
+                     *         "createdAt": "2026-12-21T12:00:00Z",
+                     *         "expiresAt": "2026-12-28T12:00:00Z"
                      *       }
                      *     ]
                      */
@@ -17599,7 +21328,8 @@ export interface operations {
                      *         "currency": "USD",
                      *         "amount": "0"
                      *       },
-                     *       "createdAt": "2026-12-21T12:00:00Z"
+                     *       "createdAt": "2026-12-21T12:00:00Z",
+                     *       "expiresAt": "2026-12-28T12:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["VmSnapshot"];
@@ -17703,7 +21433,7 @@ export interface operations {
                      *         "vcpu": 4,
                      *         "memoryMib": 16384,
                      *         "diskGb": 160,
-                     *         "location": "fra",
+                     *         "location": "de-germany",
                      *         "image": {
                      *           "id": "clx9p3k2m0110img8h4f6t7a",
                      *           "slug": "ubuntu-24.04",
@@ -17748,6 +21478,260 @@ export interface operations {
                      *         "error": null,
                      *         "createdAt": "2026-12-22T10:00:00Z",
                      *         "startedAt": "2026-12-22T10:00:01Z",
+                     *         "completedAt": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["VmActionAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getVmWindowsLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the vm. */
+                vmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "state": "evaluation",
+                     *       "edition": "standard",
+                     *       "endsAt": "2027-06-19T09:30:00Z",
+                     *       "estimated": false,
+                     *       "extensionsLeft": 1,
+                     *       "activationProblem": null,
+                     *       "checkedAt": "2026-12-22T10:00:00Z",
+                     *       "keyEnteredAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WindowsLicence"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    checkVmWindowsLicence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated key (UUID recommended, max 255 chars). A retry with the same key and body replays the stored response for 24 h (header `Idempotent-Replayed`), for a success and for an unexpected failure (500, 502, 504). A refusal (4xx or 503, for example 402 `insufficient_balance`) is not stored, so the key is free again and can be sent once the cause is fixed. After an unexpected failure, check the resource, then use a new key. Same key with a different body, or on another path or query, returns 422 `idempotency_key_reused`; a key whose first request is still running returns 409 `idempotency_in_progress` and the request does not run.
+                 * @example 5f0c3c1e-8a5b-4b8e-9d3a-7b2f1c9e6a41
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Identifier of the vm. */
+                vmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "vm": {
+                     *         "id": "clx9p3k2m0100vm08h4f6t7a",
+                     *         "name": "win-01",
+                     *         "hostname": "win-01.souzalabs.example",
+                     *         "status": "RUNNING",
+                     *         "lifecycle": "ACTIVE",
+                     *         "planCode": "vm.large",
+                     *         "vcpu": 4,
+                     *         "memoryMib": 16384,
+                     *         "diskGb": 160,
+                     *         "location": "de-germany",
+                     *         "image": {
+                     *           "id": "clx9p3k2m0110img8h4f6t7a",
+                     *           "slug": "windows-server-2025",
+                     *           "name": "Windows Server 2025"
+                     *         },
+                     *         "osFamily": "WINDOWS",
+                     *         "ips": [
+                     *           {
+                     *             "id": "clx9p3k2m0120ip08h4f6t7a",
+                     *             "address": "203.0.113.24",
+                     *             "version": "4",
+                     *             "kind": "primary",
+                     *             "reverseDns": "win-01.souzalabs.example"
+                     *           }
+                     *         ],
+                     *         "privateNetwork": null,
+                     *         "firewallIds": [
+                     *           "clx9p3k2m0130fw08h4f6t7a"
+                     *         ],
+                     *         "backupAddOn": true,
+                     *         "protected": false,
+                     *         "labels": {
+                     *           "env": "prod"
+                     *         },
+                     *         "isoMounted": null,
+                     *         "subscriptionId": "clx9p3k2m0060sub8h4f6t7a",
+                     *         "price": {
+                     *           "currency": "USD",
+                     *           "amountMinor": "2880"
+                     *         },
+                     *         "nextRenewalAt": "2027-01-21T09:30:00Z",
+                     *         "unpaid": null,
+                     *         "busyAction": "check_licence",
+                     *         "createdAt": "2026-12-21T09:30:00Z"
+                     *       },
+                     *       "action": {
+                     *         "id": "clx9p3k2m0140act8h4f6t7a",
+                     *         "vmId": "clx9p3k2m0100vm08h4f6t7a",
+                     *         "type": "check_licence",
+                     *         "status": "queued",
+                     *         "progress": 0,
+                     *         "error": null,
+                     *         "createdAt": "2026-12-22T10:00:00Z",
+                     *         "startedAt": null,
+                     *         "completedAt": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["VmActionAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    enterVmWindowsLicenceKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the vm. */
+                vmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "edition": "standard",
+                 *       "key": "ABCDE-12345-ABCDE-12345-ABCDE"
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @description The edition the key belongs to.
+                     * @enum {string}
+                     */
+                    edition: "standard" | "datacenter";
+                    /** @description Your Windows Server product key. Never stored or returned. */
+                    key: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "vm": {
+                     *         "id": "clx9p3k2m0100vm08h4f6t7a",
+                     *         "name": "win-01",
+                     *         "hostname": "win-01.souzalabs.example",
+                     *         "status": "RUNNING",
+                     *         "lifecycle": "ACTIVE",
+                     *         "planCode": "vm.large",
+                     *         "vcpu": 4,
+                     *         "memoryMib": 16384,
+                     *         "diskGb": 160,
+                     *         "location": "de-germany",
+                     *         "image": {
+                     *           "id": "clx9p3k2m0110img8h4f6t7a",
+                     *           "slug": "windows-server-2025",
+                     *           "name": "Windows Server 2025"
+                     *         },
+                     *         "osFamily": "WINDOWS",
+                     *         "ips": [
+                     *           {
+                     *             "id": "clx9p3k2m0120ip08h4f6t7a",
+                     *             "address": "203.0.113.24",
+                     *             "version": "4",
+                     *             "kind": "primary",
+                     *             "reverseDns": "win-01.souzalabs.example"
+                     *           }
+                     *         ],
+                     *         "privateNetwork": null,
+                     *         "firewallIds": [
+                     *           "clx9p3k2m0130fw08h4f6t7a"
+                     *         ],
+                     *         "backupAddOn": true,
+                     *         "protected": false,
+                     *         "labels": {
+                     *           "env": "prod"
+                     *         },
+                     *         "isoMounted": null,
+                     *         "subscriptionId": "clx9p3k2m0060sub8h4f6t7a",
+                     *         "price": {
+                     *           "currency": "USD",
+                     *           "amountMinor": "2880"
+                     *         },
+                     *         "nextRenewalAt": "2027-01-21T09:30:00Z",
+                     *         "unpaid": null,
+                     *         "busyAction": "enter_licence",
+                     *         "createdAt": "2026-12-21T09:30:00Z"
+                     *       },
+                     *       "action": {
+                     *         "id": "clx9p3k2m0140act8h4f6t7a",
+                     *         "vmId": "clx9p3k2m0100vm08h4f6t7a",
+                     *         "type": "enter_licence",
+                     *         "status": "queued",
+                     *         "progress": 0,
+                     *         "error": null,
+                     *         "createdAt": "2026-12-22T10:00:00Z",
+                     *         "startedAt": null,
                      *         "completedAt": null
                      *       }
                      *     }
@@ -18282,7 +22266,7 @@ export interface operations {
                      *         },
                      *         {
                      *           "key": "ci.maxPaygRunners",
-                     *           "value": 20,
+                     *           "value": 8,
                      *           "used": 0,
                      *           "source": "plan"
                      *         },
