@@ -1,4 +1,4 @@
-"""Runs the Python SDK against the control-plane browser stack (real API, database, queues and billing; stub sandbox engine and cards). Needs VMAREA_STACK_ENV, written by integration/browser-stack.sh."""
+"""Runs the Python SDK against the control-plane browser stack (real API, database, queues and billing; stub sandbox engine and cards). Needs VMAREA_STACK_ENV."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,7 @@ from vmarea import ConflictError, NotFoundError, PaymentRequiredError, Validatio
 from .conftest import Validating
 
 _FILE = os.environ.get("VMAREA_STACK_ENV")
-pytestmark = pytest.mark.skipif(not _FILE, reason="set VMAREA_STACK_ENV (integration/browser-stack.sh does)")
+pytestmark = pytest.mark.skipif(not _FILE, reason="set VMAREA_STACK_ENV")
 
 
 @pytest.fixture(scope="module")

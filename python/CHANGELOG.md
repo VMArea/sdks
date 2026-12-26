@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- New README. No code changes.
+
 ## 0.2.1
 
 - Types match the current API description. It now covers passkeys, two-step sign-in, sign-in sessions, organization webhooks and activity, sandbox snapshots and terminals, the CI usage report and Windows licences. The client has no new methods for these.

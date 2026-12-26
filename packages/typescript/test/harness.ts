@@ -14,10 +14,11 @@ export interface HarnessEnv {
 }
 
 const here = fileURLToPath(new URL(".", import.meta.url));
+const harnessDir = process.env["VMAREA_HARNESS_DIR"];
 
 export function controlPlaneDir(): string | undefined {
   const dir = resolve(process.env["CONTROL_PLANE_DIR"] ?? resolve(here, "../../../../control-plane"));
-  return existsSync(join(dir, "node_modules/.bin/tsx")) ? dir : undefined;
+  return harnessDir && existsSync(join(dir, "node_modules/.bin/tsx")) ? dir : undefined;
 }
 
 export const harnessAvailable = (): boolean => Boolean(process.env["VMAREA_TEST_ENV"]) || controlPlaneDir() !== undefined;
@@ -26,10 +27,10 @@ export async function startHarness(extraEnv: Record<string, string> = {}): Promi
   const given = process.env["VMAREA_TEST_ENV"];
   if (given && Object.keys(extraEnv).length === 0) return { env: JSON.parse(readFileSync(given, "utf8")) as HarnessEnv, stop: () => undefined };
   const cp = controlPlaneDir();
-  if (!cp) throw new Error("control-plane not found: set CONTROL_PLANE_DIR or VMAREA_TEST_ENV");
+  if (!cp) throw new Error("no API to test against: set VMAREA_TEST_ENV");
   const dir = mkdtempSync(join(tmpdir(), "vmarea-it-"));
   const out = join(dir, "env.json");
-  const proc: ChildProcess = spawn(join(cp, "node_modules/.bin/tsx"), [resolve(here, "../../../integration/harness/server.mjs"), out], {
+  const proc: ChildProcess = spawn(join(cp, "node_modules/.bin/tsx"), [join(harnessDir!, "server.mjs"), out], {
     env: { ...process.env, CONTROL_PLANE_DIR: cp, ...extraEnv },
     stdio: ["ignore", "ignore", "pipe"],
   });

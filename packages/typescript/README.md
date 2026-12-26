@@ -1,16 +1,27 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/VMArea/sdks/main/.github/assets/banner-typescript-dark.png">
+  <img src="https://raw.githubusercontent.com/VMArea/sdks/main/.github/assets/banner-typescript-light.png" alt="VMArea TypeScript SDK" width="100%">
+</picture>
+
 # @vmarea/sdk
 
-TypeScript client for the VMArea API: sandboxes, Cloud VMs, CI and billing. No runtime dependencies. Types come from the API's OpenAPI file.
+[![CI](https://img.shields.io/github/actions/workflow/status/VMArea/sdks/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0B0C0E)](https://github.com/VMArea/sdks/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@vmarea/sdk?label=npm&style=flat-square&labelColor=0B0C0E&color=C6F432)](https://www.npmjs.com/package/@vmarea/sdk)
+[![npm downloads per month](https://img.shields.io/npm/dm/@vmarea/sdk?label=downloads&style=flat-square&labelColor=0B0C0E&color=C6F432)](https://www.npmjs.com/package/@vmarea/sdk)
+[![Supported Node versions](https://img.shields.io/node/v/@vmarea/sdk?label=node&style=flat-square&labelColor=0B0C0E&color=C6F432)](https://www.npmjs.com/package/@vmarea/sdk)
+[![License: Apache 2.0](https://img.shields.io/github/license/VMArea/sdks?style=flat-square&labelColor=0B0C0E&color=C6F432)](https://github.com/VMArea/sdks/blob/main/LICENSE)
 
-- Node 20 or later. It only needs `fetch`, so it should also run on Bun, Deno and edge runtimes, but only Node is tested.
-- ESM and CommonJS, with type declarations for both.
-- Typed errors, safe retries, per-request timeouts and cancellation.
+TypeScript client for the [VMArea](https://vmarea.com) API: sandboxes, Cloud VMs, CI and billing. It has no runtime dependencies and ships ESM, CommonJS and type declarations.
+
+[Docs](https://docs.vmarea.com/en/sdks/typescript/) · [Dashboard](https://app.vmarea.com) · [Status](https://status.vmarea.com) · [Support](https://vmarea.com/en/contact/) · [Changelog](https://github.com/VMArea/sdks/blob/main/packages/typescript/CHANGELOG.md)
+
+## Install
 
 ```sh
 npm install @vmarea/sdk
 ```
 
-Create an API key in the dashboard and export it as `VMAREA_API_KEY`. Keys carry scopes such as `sandboxes:write`, `vms:read` and `billing:read`; a call without the scope fails with `insufficient_scope`. A key never has more rights than its creator has now: after a change of role it loses the scopes the new role does not allow (`insufficient_scope`), and it stops working when the person leaves the organization.
+Node 20 or later. [Create an API key](https://app.vmarea.com/api-keys) and set it as `VMAREA_API_KEY`. A key has [scopes](https://docs.vmarea.com/en/platform/api-keys/); this example needs `sandboxes:write`.
 
 ## Quickstart
 
@@ -34,23 +45,15 @@ await vmarea.sandboxes.kill(sandbox.id);
 
 | Method | What it does |
 |---|---|
-| `create(params)` | Start a sandbox. Billed per second while it runs. |
-| `get(id)`, `list(query)`, `iter(query)` | Read one, one page, or every page. |
-| `update(id, params)`, `setTimeout(id, seconds)` | Change lifetime, metadata, egress rules, `onTimeout` or `autoResume`. |
-| `pause(id)`, `resume(id)`, `kill(id)` | Lifecycle. `pause` answers with status `pausing`, then `paused`. `resume` keeps the sandbox's lifetime unless you pass `timeoutSeconds`. `kill` deletes the files. |
-| `exec(id, { cmd })` | Run a command and collect its output. |
-| `readFile`, `readText`, `writeFile`, `deleteFile`, `listFiles` | Files, as text or bytes. |
-| `ports(id)`, `previewUrl(sandbox, port)` | Open ports and their public URLs. |
-| `createSession(id)` | Credentials for the sandbox's guest agent. |
-| `limits()`, `usage({ from, to })` | Plan limits and cost. |
+| `create`, `get`, `list`, `iter` | Start a sandbox, read one, one page or all of them |
+| `exec` | Run a command and collect its output |
+| `readFile`, `readText`, `writeFile`, `deleteFile`, `listFiles` | Files, as text or bytes |
+| `ports`, `previewUrl` | Open ports and their public URLs |
+| `update`, `setTimeout` | Change lifetime, metadata, network rules, `onTimeout` or `autoResume` |
+| `pause`, `resume`, `kill` | `kill` deletes the files |
+| `limits`, `usage` | Limits of your plan, and cost |
 
-`templates.list()`, `templates.get(id)` and `templates.delete(id)` cover templates.
-
-Filter a list by metadata with `list({ metadata: { team: "web" } })`; a sandbox must match every pair.
-
-`update(id, { onTimeout: "pause", autoResume: true })` works while the sandbox is running. In any other state a change to either fails with `invalid_state` (409) and nothing in the request is applied.
-
-A command that runs past its own `timeoutSeconds` is stopped and returns `exitCode: 124`; it does not throw.
+A command that runs past its `timeoutSeconds` is stopped and returns `exitCode: 124`. It does not throw. `list({ metadata: { team: "web" } })` returns the sandboxes that match every pair.
 
 ## Cloud VMs, CI and billing
 
@@ -59,16 +62,14 @@ import { VMArea } from "@vmarea/sdk";
 
 const vmarea = new VMArea();
 
-const account = await vmarea.billing.account();
-console.log(account.currency, account.available.amountMinor); // minor units, as a string
-console.log((await vmarea.billing.spendCaps()).data); // [] until you set a cap
-
 for (const plan of await vmarea.vms.plans()) console.log(plan.code, plan.vcpu, plan.memoryMib);
 for await (const vm of vmarea.vms.iter()) console.log(vm.name, vm.status);
-console.log((await vmarea.billing.usage()).total);
+
+const account = await vmarea.billing.account();
+console.log(account.currency, account.available.amountMinor); // minor units, as a string
 ```
 
-Ordering and controlling a server:
+`vms.create` orders a server and charges the first month:
 
 ```ts run
 import { VMArea } from "@vmarea/sdk";
@@ -76,7 +77,14 @@ import { VMArea } from "@vmarea/sdk";
 const vmarea = new VMArea();
 const [plan] = await vmarea.vms.plans();
 const [image] = await vmarea.vms.images();
-const { vm } = await vmarea.vms.create({ name: "web-1", planCode: plan.code, location: "de-germany", imageId: image.id, password: "a-long-unique-password-1" });
+
+const { vm } = await vmarea.vms.create({
+  name: "web-1",
+  planCode: plan.code,
+  location: "de-germany", // or "united-states-ny"
+  imageId: image.id,
+  password: "a-long-unique-password-1",
+});
 
 let server = vm;
 while (server.status === "PROVISIONING") {
@@ -84,32 +92,30 @@ while (server.status === "PROVISIONING") {
   server = await vmarea.vms.get(vm.id);
 }
 console.log(server.name, server.status);
-
-const { action } = await vmarea.vms.stop(vm.id);
-console.log("stop action", action.id);
 ```
 
-### Starting at once (personal accounts)
+`vms.start`, `stop`, `restart`, `resize` and `delete(id, name)` manage it. Deleting is final unless the server has the backup add-on.
 
-A personal account must agree before a paid service starts: the person ordering agrees that the service starts now and that they pay for the days used if they cancel within 14 days. Ask them, then pass `startNow`. The SDK never sends it by itself; business accounts send nothing. `vms.create` takes it for a new server, `vms.resize` for an upgrade while the subscription's `cancelUntil` is set.
+<details>
+<summary>Personal accounts: <code>startNow</code></summary>
+
+On a personal account, the person ordering has to agree that the service starts now and that they pay for the days used if they cancel within 14 days. Ask them, then pass `startNow`. The SDK never sends it by itself, and business accounts leave it out.
 
 ```ts
-const { startNow } = await vmarea.billing.status(); // { applies, wordingVersion }, on the new API version
+const { startNow } = await vmarea.billing.status();
 await vmarea.vms.create({
   ...order,
   ...(startNow?.applies && personAgreed ? { startNow: { wordingVersion: startNow.wordingVersion } } : {}),
 });
 ```
 
-Without it the call throws `ConsentRequiredError`, with `reason` `start_now` and `wordingVersion`, and nothing is charged or created.
+Without it the call throws `ConsentRequiredError`, and nothing is charged or created. `vms.resize` takes it too, for an upgrade while the subscription's `cancelUntil` is set.
 
-`start`, `restart`, `resize` and `delete(id, name)` follow the same shape; `delete` needs the server's name as confirmation and is final unless the server has the backup add-on.
-
-Money is an object with a `currency` and a string: minor units (`amountMinor`) for posted amounts, or a decimal (`amount`) for rates and usage. The SDK never converts it to a number.
+</details>
 
 ## Errors
 
-Every error extends `VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details`, `requestId` and `retryAfterSeconds`. `reason` is `details.reason` when the API says why, for example which limit a `429 rate_limited` hit.
+Every error extends `VMAreaError`. API errors extend `APIError` and carry `status`, `code`, `details` and `requestId`.
 
 ```ts run
 import { APIError, NotFoundError, VMArea } from "@vmarea/sdk";
@@ -124,69 +130,59 @@ try {
 }
 ```
 
+<details>
+<summary>All error classes</summary>
+
 | Class | When |
 |---|---|
-| `ValidationError` | 400, 413 and 422. `details.field` names the input. |
-| `ConsentRequiredError` | 422 `consent_required`, a `ValidationError`. |
-| `AuthenticationError` | 401. |
-| `PaymentRequiredError` | 402, for example `insufficient_balance`. |
-| `PermissionDeniedError` | 403, for example `insufficient_scope`. |
-| `NotFoundError` | 404. |
-| `ConflictError` | 409, for example `invalid_state`. |
-| `RateLimitError` | 429. |
-| `ServerError` | 5xx. |
-| `APIConnectionError`, `APITimeoutError`, `AbortError` | No response: network failure, timeout, or your signal. |
-| `ConfigurationError` | A bad option, before anything is sent. |
+| `ValidationError` | 400, 413 and 422. `details.field` names the input |
+| `ConsentRequiredError` | 422 `consent_required`, a `ValidationError` |
+| `AuthenticationError` | 401 |
+| `PaymentRequiredError` | 402, for example `insufficient_balance` |
+| `PermissionDeniedError` | 403, for example `insufficient_scope` |
+| `NotFoundError` | 404 |
+| `ConflictError` | 409, for example `invalid_state` |
+| `RateLimitError` | 429 |
+| `ServerError` | 5xx |
+| `APIConnectionError`, `APITimeoutError`, `AbortError` | No response: network failure, timeout, or your signal |
+| `ConfigurationError` | A bad option, before anything is sent |
 
-Error codes are an open set. Match the codes you handle and fall back to the class (the HTTP status) for the rest. The key and request headers never appear in an error.
+New error codes can appear. Handle the codes you know and use the class for the rest.
 
-## Retries and idempotency
+</details>
 
-The SDK retries only when repeating the call cannot do harm. A call that creates or changes something carries one `Idempotency-Key`, and every attempt of that call reuses it.
+## Retries and timeouts
 
-- A `429 rate_limited` is retried for every call, because the request was refused before it ran. Other 429s, such as `concurrency_limit_reached`, are not.
-- A `503` is a refusal that frees the key, so it is retried for reads and for calls that carry a key.
-- A network error or timeout is retried for reads and for calls that carry a key. The API answers a repeated key with the first result.
-- `GET` calls are also retried on 408, 500, 502 and 504. A call with a key is not: the API replays a `500`, `502` or `504` for the same key for 24 hours, so repeating it cannot help. Check whether the change happened, then use a new key.
-- `409 idempotency_in_progress` is retried.
-- `create`, `update`, `pause`, `resume`, `kill` and the VM calls get a generated key. `exec`, `writeFile` and `deleteFile` get none unless you pass `idempotencyKey`, because the command or write may already have happened.
-- It waits for `Retry-After`. If the server asks for longer than `maxDelayMs` (30 s), the error is thrown at once.
+The SDK repeats a call only when that cannot do harm: reads, refused calls (`429 rate_limited`, `503`), and network errors on calls that carry an `Idempotency-Key`. Calls that create or change something get a key by themselves. `exec`, `writeFile` and `deleteFile` do not, because the work may already have happened; pass `idempotencyKey` if repeating is fine.
 
 ```ts
+const vmarea = new VMArea({ timeoutMs: 30_000, retry: { maxRetries: 4 } });
 await vmarea.sandboxes.create({}, { idempotencyKey: "job-1234" }); // safe to repeat
 ```
 
-The API remembers a key for 24 hours for a success and for `500`, `502` and `504`. A refusal (any 4xx, or `503`) is not stored: after a `402`, fix the cause and send the same key again. A key belongs to one method and path: the same key with a different body, or on another call, fails with `idempotency_key_reused` (422). A key is 1 to 255 characters.
+Each attempt has 60 seconds by default, `exec` the command's own timeout plus 15 seconds, and file transfers ten minutes. Every call also takes an `AbortSignal` as `signal`.
 
-```ts
-const vmarea = new VMArea({ retry: { maxRetries: 4, baseDelayMs: 250, maxDelayMs: 10_000 } });
-const noRetries = new VMArea({ retry: false });
-```
+<details>
+<summary>Exact rules</summary>
 
-## Timeouts and cancellation
+- `GET` calls are also retried on 408, 500, 502 and 504. A call with a key is not, because the API gives the same answer to that key for 24 hours. Check whether the change happened, then use a new key.
+- `409 idempotency_in_progress` is retried. Other 429s, such as `concurrency_limit_reached`, are not.
+- The SDK waits for `Retry-After`. If that is longer than `maxDelayMs` (30 seconds), it throws at once.
+- After a 4xx or a `503` you can send the same key again once the cause is fixed.
+- A key belongs to one method, path and body. Using it for something else fails with `idempotency_key_reused` (422).
 
-Each attempt has a timeout: 60 seconds by default, the command's own timeout plus 15 seconds for `exec`, ten minutes for file transfers. Set `timeoutMs` on the client or on a call. An `AbortSignal` cancels the call, including the waits between retries, and closes the connection so the API stops the work.
-
-```ts run
-import { AbortError, VMArea } from "@vmarea/sdk";
-
-const vmarea = new VMArea({ timeoutMs: 30_000 });
-const controller = new AbortController();
-const pending = vmarea.sandboxes.list({}, { signal: controller.signal });
-controller.abort();
-await pending.catch((err) => console.log(err instanceof AbortError ? "cancelled" : err));
-```
-
-After a timeout or cancellation you cannot know whether the server finished the call. Repeat a `create` with the same `idempotencyKey` to get the one sandbox it made.
+</details>
 
 ## Secrets
 
-`agentToken` and session tokens are readable (`sandbox.agentToken`) but not enumerable, so `console.log(sandbox)` and `JSON.stringify(sandbox)` leave them out. The API key lives in a private field. Keep API keys on your server: a key shipped to a browser is readable by every visitor.
+Keep API keys on your server: a key shipped to a browser is readable by every visitor. `sandbox.agentToken` and session tokens are left out of `console.log(sandbox)` and `JSON.stringify(sandbox)`, and the key never appears in an error.
 
-## Works with the E2B SDK
+## Support
 
-Existing code written for the E2B SDK runs on VMArea by pointing it at the compatible endpoint: set `E2B_DOMAIN=vmarea.app` and `E2B_API_KEY` to your VMArea key. This package does not need it.
+Report bugs and ask questions in the [issues](https://github.com/VMArea/sdks/issues). For anything about your account, write to [hello@vmarea.com](mailto:hello@vmarea.com). Report security problems to [security@vmarea.com](mailto:security@vmarea.com), not in an issue.
 
-## Types
+The SDK is in beta until version 1.0.
 
-Request and response types come from the API's OpenAPI file. Import `Schemas`, `components`, `operations` or `paths` for anything the helpers do not cover.
+## License
+
+[Apache 2.0](https://github.com/VMArea/sdks/blob/main/LICENSE). Copyright 2026 RENEWBYTE LABS LTD.

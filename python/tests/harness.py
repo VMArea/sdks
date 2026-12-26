@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 
 def control_plane_dir() -> Optional[Path]:
     d = Path(os.environ.get("CONTROL_PLANE_DIR") or HERE.parents[2] / "control-plane").resolve()
-    return d if (d / "node_modules/.bin/tsx").exists() else None
+    return d if os.environ.get("VMAREA_HARNESS_DIR") and (d / "node_modules/.bin/tsx").exists() else None
 
 
 def available() -> bool:
@@ -55,9 +55,9 @@ def start(extra_env: Optional[dict[str, str]] = None) -> Harness:
         return Harness(json.loads(Path(given).read_text()), None)
     cp = control_plane_dir()
     if cp is None:
-        raise RuntimeError("control-plane not found: set CONTROL_PLANE_DIR or VMAREA_TEST_ENV")
+        raise RuntimeError("no API to test against: set VMAREA_TEST_ENV")
     out = Path(tempfile.mkdtemp(prefix="vmarea-it-")) / "env.json"
-    server = HERE.parents[1] / "integration" / "harness" / "server.mjs"
+    server = Path(os.environ["VMAREA_HARNESS_DIR"]) / "server.mjs"
     proc = subprocess.Popen([str(cp / "node_modules/.bin/tsx"), str(server), str(out)], env={**os.environ, "CONTROL_PLANE_DIR": str(cp), **(extra_env or {})},
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     for _ in range(240):
